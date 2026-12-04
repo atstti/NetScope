@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron as electron } from 'playwright'
+
+const live = process.argv.includes('--live')
+const storage = await mkdtemp(join(tmpdir(), 'netscope-e2e-'))
+const args = ['.', `--user-data-dir=${storage}`]
+if (process.env.NETSCOPE_TEST_PROXY) args.push(`--proxy-server=${process.env.NETSCOPE_TEST_PROXY}`)
+const app = await electron.launch({ args, timeout: 30_000 })
+
+try {
+  const page = await app.firstWindow()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.getByRole('heading', { name: 'Network analyzer', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Live signal', exact: true }).waitFor()
+  const security = await page.evaluate(async () => ({
+    version: await window.netscope.version(),
+    node: typeof window.require,
+    popupDenied: window.open('https://example.org') === null,
+    packagedOrigin: window.location.href,
+  }))
+  assert.match(security.version, /^\d+\.\d+\.\d+$/)
+  assert.equal(security.node, 'undefined')
+  assert.equal(security.packagedOrigin, 'app://netscope/index.html')
+  assert.equal(security.popupDenied, true)
+  assert.deepEqual(await app.evaluate(({ BrowserWindow }) => {
+    const { sandbox, nodeIntegration, contextIsolation, webSecurity } = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences()
+    return { sandbox, nodeIntegration, contextIsolation, webSecurity }
+  }), { sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true })
+
+  await page.getByText('No samples yet', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Expand graph' }).click()
+  await page.getByRole('dialog', { name: 'Throughput · Mbps' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+
+  await page.getByLabel('Meter range', { exact: true }).selectOption('2500')
+  assert.equal(await page.locator('.meter-range').textContent(), '2.5 Gbps SCALE')
+  await page.getByLabel('Meter range', { exact: true }).selectOption('auto')
+  if (process.env.NETSCOPE_TEST_CAPTURE) {
+    await page.screenshot({ path: process.env.NETSCOPE_TEST_CAPTURE })
+  }
+
+  const requests = []
+  let heldRoute
+  let response = 'hold'
+  let resolveRequest
+  const firstRequest = new Promise(resolve => { resolveRequest = resolve })
+  page.on('request', request => {
+    if (request.url().startsWith('https:')) requests.push(new URL(request.url()).pathname)
+  })
+  if (!live) {
+    await page.route('https://**/*', async route => {
+      if (response === 'hold') {
+        heldRoute = route
+        resolveRequest()
+        return
+      }
+      await route.fulfill({
+        status: 503, body: '', headers: {
+          'access-control-allow-origin': '*', 'timing-allow-origin': '*',
+        },
+      })
+    })
+  }
+
+  await page.getByRole('button', { name: 'Start test', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Start Quick Test' }).getByText('Up to 12 MB', { exact: true }).waitFor()
+  assert.equal(requests.length, 0, 'No requests before consent')
+  await page.getByRole('button', { name: 'Start measurement', exact: true }).click()
+
+  if (live) {
+    const outcome = page.getByText('Measurement complete', { exact: true }).or(page.getByRole('alert'))
+    await outcome.waitFor({ timeout: 75_000 })
+    if (await page.getByRole('alert').isVisible()) throw new Error(await page.getByRole('alert').textContent())
+    const readings = await page.locator('.metric-reading strong').allTextContents()
+    for (const reading of readings) assert.match(reading, /^[0-9,.]+$/)
+    assert.ok(requests.includes('/__down') && requests.includes('/__up'))
+    assert.ok(requests.every(path => path === '/__down' || path === '/__up'))
+    await page.getByRole('button', { name: 'Latency', exact: true }).click()
+    await page.getByRole('table', { name: 'Latency sample statistics' }).waitFor()
+    console.log('Cloudflare live Quick Test passed (all four core metrics).')
+  } else {
+    await Promise.race([firstRequest, new Promise((_, reject) => {
+      const timeout = setTimeout(() => reject(new Error('No measurement request arrived')), 10_000)
+      timeout.unref()
+    })])
+    await page.getByRole('button', { name: 'Stop test', exact: true }).click()
+    await page.getByText('Measurement cancelled', { exact: true }).waitFor()
+    await heldRoute.abort().catch(() => {})
+    response = 'unavailable'
+    await page.getByRole('button', { name: 'Start test', exact: true }).click()
+    await page.getByRole('button', { name: 'Start measurement', exact: true }).click()
+    await page.getByRole('alert').getByText('Measurement API error (HTTP 503)', { exact: true }).waitFor()
+    assert.deepEqual(await page.locator('.metric-reading strong').allTextContents(), ['N/A', 'N/A', 'N/A', 'N/A'])
+    await page.getByRole('button', { name: 'Retry test', exact: true }).waitFor()
+    console.log('Electron desktop smoke passed (consent, cancel, retry, graph, IPC and settings).')
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await app.close()
+  await rm(storage, { recursive: true, force: true })
+}

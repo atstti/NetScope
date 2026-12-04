@@ -1,0 +1,52 @@
+# NetScope
+
+**Professional Network Analyzer** by **ai_atsushi**
+
+Cloudflare Edge への通信を計測する Electron デスクトップアプリです。初期版 v0.1.0 は Phase 1・2 を対象とし、Quick Test、Full Test、円形メーター、実測サンプルの時系列表示、接続情報と診断値を提供します。
+
+- [日本語操作マニュアル](docs/manual-ja.md)
+- [測定仕様とデータの取り扱い](docs/measurement.md)
+- [依存関係とライセンス](docs/dependencies.md)
+
+## 起動
+
+Node.js 24、npm、GUI を使えるデスクトップ環境が必要です。Cloudflare への HTTPS 通信は測定を承認した時点で始まります。
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+レンダラーをブラウザーで開発する場合は `npm run dev` を使います。Vite が表示する URL を開いてください。デスクトップ版では独自の `app://netscope` オリジンから同じレンダラーを読み込みます。
+
+## 対象 OS とビルド
+
+| 対象 | 成果物 | コマンド |
+| --- | --- | --- |
+| macOS 13 Ventura 以降、Apple Silicon / Intel | アーキテクチャ別 DMG | `npm run dist:mac` |
+| Windows 11 x64 | NSIS インストーラーとポータブル EXE | `npm run dist:win` |
+
+成果物は `release/` に生成されます。Apple の DMG 作成ツールが必要なため、DMG は macOS でビルドします。GitHub Actions の [Desktop build](.github/workflows/desktop-build.yml) は`main` への push、`v*` タグ、手動実行に対応し、ビルドに成功したファイルを実行画面の Artifacts に保存します。配布用の署名・公証には管理者が用意する証明書や認証情報が必要です。macOS 13 は Electron の対応範囲ですが、Ventura 実機の検証結果は含まれていません。
+
+## テスト
+
+```sh
+npm test
+npm run build
+npm run test:desktop
+npm run test:live
+```
+
+`test:desktop` は通信を遮断した Electron スモークテストです。同意、キャンセル、API エラーからの復旧、レンジ切り替えと権限設定を確認します。Cloudflare への通信を行う場合は `test:live` を明示的に実行します。Quick Test の測定ペイロードは最大約 12 MB に加え通信オーバーヘッドが発生します。GUI のない Linux では実行時に仮想ディスプレイを提供してください。
+
+## 実装範囲
+
+| Phase | 範囲 |
+| --- | --- |
+| 1 | Electron 構成、UI、計器表示、アプリアイコン |
+| 2 | Cloudflare 公式測定エンジン、通信同意、実測メーター、基本診断、エラー時の再試行 |
+| 3 | 実測グラフと拡大表示は初期版に収録。用途別品質評価と閾値は今後の対象 |
+| 4–6 | 履歴、エクスポート、監視モード、自動測定、トレイ、コンパクトモード、全設定項目、配布署名と実機検証は今後の対象。初期版のテスト・パッケージ構成と CI を収録 |
+
+測定値はセッション中に保持されます。未取得の指標は `N/A` と表示します。Cloudflare のエンジンは MIT License です。[公式エンジン](https://github.com/cloudflare/speedtest)

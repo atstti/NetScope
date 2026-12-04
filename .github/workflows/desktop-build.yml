@@ -1,0 +1,46 @@
+name: Desktop build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS arm64 and x64
+            runner: macos-15
+            task: dist:mac
+            pattern: release/*.dmg
+          - platform: Windows 11 x64
+            runner: windows-2025
+            task: dist:win
+            pattern: release/*.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:desktop
+      - run: npm run ${{ matrix.task }}
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: NetScope-${{ runner.os }}
+          path: ${{ matrix.pattern }}
+          if-no-files-found: error
