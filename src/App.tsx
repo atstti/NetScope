@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { Dialog } from './components/Dialog'
 import { Gauge } from './components/Gauge'
+import { QualityPanel } from './components/QualityPanel'
 import { loadTurnSettings, saveTurnSettings, TurnSettings } from './components/TurnSettings'
 import { automaticRange, formatReading, payloadMb, PROFILES, rangeLabel, RANGES, stats } from './measurement'
 import type { MeterRange, Mode, TestError, TestState } from './measurement'
@@ -29,6 +30,7 @@ const STATUS = {
 }
 const PHASE = { latency: 'Measuring idle latency', download: 'Measuring download', upload: 'Measuring upload', packetLoss: 'Measuring packet loss' }
 type DialogKind = 'consent' | 'settings' | 'privacy' | 'details' | 'turn'
+type Section = 'overview' | 'signals' | 'quality'
 type Preferences = { range: MeterRange; animation: boolean }
 
 function preferences(): Preferences {
@@ -152,7 +154,7 @@ export function App() {
   const [turnKey, setTurnKey] = useState<TurnKeyInfo | null>(null)
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [version, setVersion] = useState(__NETSCOPE_VERSION__)
-  const [navigation, setNavigation] = useState<'overview' | 'signals'>('overview')
+  const [navigation, setNavigation] = useState<Section>('overview')
   const [pickedDirection, setDirection] = useState<'download' | 'upload'>('download')
 
   useEffect(() => {
@@ -189,7 +191,7 @@ export function App() {
   const range = prefs.range === 'auto' ? automaticRange(aggregate.max ?? reading) : prefs.range
   const error = test.error ? ERRORS[test.error] : null
   const animate = prefs.animation && !reducedMotion
-  const goTo = (target: 'overview' | 'signals') => {
+  const goTo = (target: Section) => {
     setNavigation(target)
     document.getElementById(target)?.scrollIntoView({ behavior: animate ? 'smooth' : 'instant', block: 'start' })
   }
@@ -206,6 +208,7 @@ export function App() {
           <nav aria-label="Workspace">
             <button className={navigation === 'overview' ? 'side-link selected' : 'side-link'} aria-current={navigation === 'overview' ? 'location' : undefined} onClick={() => goTo('overview')}><LayoutDashboard size={17} /> Overview</button>
             <button className={navigation === 'signals' ? 'side-link selected' : 'side-link'} aria-current={navigation === 'signals' ? 'location' : undefined} onClick={() => goTo('signals')}><AudioLines size={17} /> Live signal</button>
+            <button className={navigation === 'quality' ? 'side-link selected' : 'side-link'} aria-current={navigation === 'quality' ? 'location' : undefined} onClick={() => goTo('quality')}><Activity size={17} /> Network quality</button>
           </nav>
         </div>
         <div className="side-group settings-side">
@@ -284,6 +287,7 @@ export function App() {
           <Suspense fallback={<div className="panel signal-panel signal-loading" role="status">Loading live signal…</div>}>
             <SignalChart test={test} animate={animate} />
           </Suspense>
+          <QualityPanel test={test} />
           <footer className="workspace-footer">* Maximum configured test payload. Network overhead is additional.</footer>
         </main>
       </div>

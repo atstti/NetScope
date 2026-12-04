@@ -16,6 +16,16 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   await page.getByRole('heading', { name: 'Network analyzer', exact: true }).waitFor()
   await page.getByRole('heading', { name: 'Live signal', exact: true }).waitFor()
+  const quality = page.getByRole('region', { name: 'Network quality', exact: true })
+  const gaming = quality.getByRole('button', { name: /^Online Gaming/ })
+  assert.equal(await quality.getByRole('button').count(), 9)
+  assert.match(await gaming.textContent(), /N\/A/)
+  await gaming.click()
+  const gamingDetails = page.getByRole('dialog', { name: 'Online Gaming' })
+  const gamingThresholds = gamingDetails.getByRole('table', { name: 'Online Gaming thresholds' })
+  await gamingThresholds.getByRole('rowheader', { name: /Packet loss/ }).waitFor()
+  await page.keyboard.press('Escape')
+  await gamingDetails.waitFor({ state: 'hidden' })
   const security = await page.evaluate(async () => ({
     version: await window.netscope.version(),
     node: typeof window.require,
@@ -76,9 +86,21 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
 
   await page.getByRole('button', { name: 'Expand graph' }).click()
-  await page.getByRole('dialog', { name: 'Throughput · Mbps' }).waitFor()
+  const expanded = page.getByRole('dialog', { name: 'Throughput · Mbps' })
+  await expanded.getByText('Full-run sample statistics').waitFor()
+  assert.equal(await expanded.getByRole('button', { name: 'Reset zoom' }).isDisabled(), true)
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
+
+  const isolateDownload = page.getByRole('button', { name: 'Isolate Download', exact: true })
+  await isolateDownload.click()
+  assert.equal(await isolateDownload.getAttribute('aria-pressed'), 'true')
+  await isolateDownload.click()
+  await page.getByRole('button', { name: 'Jitter', exact: true }).click()
+  await page.getByRole('img', { name: 'Jitter by elapsed time in seconds' }).waitFor()
+  await page.getByRole('button', { name: 'Loaded latency', exact: true }).click()
+  await page.getByRole('img', { name: 'Loaded latency by elapsed time in seconds' }).waitFor()
+  await page.getByRole('button', { name: 'Throughput', exact: true }).click()
 
   await page.getByLabel('Meter range', { exact: true }).selectOption('2500')
   assert.equal(await page.locator('.meter-range').textContent(), '2.5 Gbps SCALE')
@@ -127,7 +149,14 @@ try {
     await page.getByRole('button', { name: 'Sample stats', exact: true }).click()
     const latency = page.getByRole('table', { name: 'Latency sample statistics' }).getByRole('row', { name: /Idle latency/ })
     assert.match(await latency.locator('[role="cell"]').nth(1).textContent(), /^[0-9,.]+$/)
-    console.log('Cloudflare live Quick Test passed (all four core metrics).')
+    await page.keyboard.press('Escape')
+    const web = quality.getByRole('button', { name: /^Web Browsing/ })
+    assert.match(await web.textContent(), /(?:EXCELLENT|GOOD|FAIR|POOR).*Provisional · 2\/3/)
+    await web.click()
+    const webDetails = page.getByRole('dialog', { name: 'Web Browsing' })
+    await webDetails.getByText('2 of 3 criteria measured · Provisional rating').waitFor()
+    await page.keyboard.press('Escape')
+    console.log('Cloudflare live Quick Test passed (core metrics, sample statistics and quality assessment).')
   } else {
     await Promise.race([firstRequest, new Promise((_, reject) => {
       const timeout = setTimeout(() => reject(new Error('No measurement request arrived')), 10_000)
@@ -141,6 +170,7 @@ try {
     await page.getByRole('button', { name: 'Start measurement', exact: true }).click()
     await page.getByRole('alert').getByText('Measurement API error (HTTP 503)', { exact: true }).waitFor()
     assert.deepEqual(await page.locator('.metric-reading strong').allTextContents(), ['N/A', 'N/A', 'N/A', 'N/A'])
+    assert.match(await gaming.textContent(), /N\/A/)
     await page.getByRole('button', { name: 'Retry test', exact: true }).waitFor()
     console.log('Electron desktop smoke passed (consent, cancel, retry, graph, IPC and settings).')
   }

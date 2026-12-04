@@ -2,10 +2,11 @@
 
 **Professional Network Analyzer** by **ai_atsushi**
 
-Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.1.4 は Phase 1・2 を対象とし、Quick Test、Full Test、円形メーター、実測サンプルの時系列表示、接続情報と診断値を提供します。Cloudflare Realtime の TURN キーを設定するとパケット損失も測定できます。
+Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.2.0 は Phase 3 までを収録し、Quick Test、Full Test、円形メーター、拡大できる実測グラフ、9用途の回線品質評価を提供します。Cloudflare Realtime の TURN キーを設定するとパケット損失も測定できます。
 
 - [日本語操作マニュアル](docs/manual-ja.md)
 - [測定仕様とデータの取り扱い](docs/measurement.md)
+- [用途別の評価ルールとしきい値](docs/measurement.md#用途別の品質評価)
 - [依存関係とライセンス](docs/dependencies.md)
 - [パケット損失を有効にする TURN 設定](docs/turn-ja.md)
 
@@ -43,7 +44,7 @@ npm run test:desktop
 npm run test:live
 ```
 
-`test:desktop` は通信を遮断した Electron スモークテストです。同意、キャンセル、API エラーからの復旧、レンジ切り替えと権限設定を確認します。Cloudflare への通信を行う場合は `test:live` を明示的に実行します。Quick Test の測定ペイロードは最大約 12 MB に加え通信オーバーヘッドが発生します。GUI のない Linux では実行時に仮想ディスプレイを提供してください。
+`test:desktop` は測定先への通信を遮断した Electron スモークテストです。同意、キャンセル、API エラーからの復旧、グラフと評価画面、権限設定を確認します。Cloudflare への通信を行う場合は `test:live` を明示的に実行します。Quick Test の測定ペイロードは最大約 12 MB に加え通信オーバーヘッドが発生します。GUI のない Linux では実行時に仮想ディスプレイを提供してください。
 
 ## 実装範囲
 
@@ -51,7 +52,7 @@ npm run test:live
 | --- | --- |
 | 1 | Electron 構成、UI、計器表示、アプリアイコン |
 | 2 | Cloudflare 公式測定エンジン、通信同意、実測メーター、基本診断、エラー時の再試行 |
-| 3 | 実測グラフと拡大表示は初期版に収録。用途別品質評価と閾値は今後の対象 |
+| 3 | 帯域、アイドル遅延、ジッター、負荷時遅延の実測グラフと時間軸ズーム、9用途の品質評価としきい値表示 |
 | 4–6 | 履歴、エクスポート、監視モード、自動測定、トレイ、コンパクトモード、全設定項目、配布署名と実機検証は今後の対象。初期版のテスト・パッケージ構成と CI を収録 |
 
 測定値はセッション中に保持されます。未取得の指標は `N/A` と表示します。Cloudflare のエンジンは MIT License です。[公式エンジン](https://github.com/cloudflare/speedtest)

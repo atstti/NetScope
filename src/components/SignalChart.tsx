@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { Expand, List, Radio } from 'lucide-react'
+import { Expand, List, Radio, RotateCcw } from 'lucide-react'
 import { CanvasRenderer } from 'echarts/renderers'
 import { EffectScatterChart, LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent } from 'echarts/components'
+import { DataZoomInsideComponent, DataZoomSliderComponent, GridComponent, TooltipComponent } from 'echarts/components'
 import { graphic, init, use } from 'echarts/core'
 import type { ComposeOption, ECharts } from 'echarts/core'
 import type { EffectScatterSeriesOption, LineSeriesOption } from 'echarts/charts'
-import type { GridComponentOption, TooltipComponentOption } from 'echarts/components'
+import type { DataZoomComponentOption, GridComponentOption, TooltipComponentOption } from 'echarts/components'
 import { formatReading, stats } from '../measurement'
 import type { Channel, Sample, TestPhase, TestState } from '../measurement'
 import { Dialog } from './Dialog'
 
-use([CanvasRenderer, EffectScatterChart, LineChart, GridComponent, TooltipComponent])
+use([CanvasRenderer, DataZoomInsideComponent, DataZoomSliderComponent, EffectScatterChart, LineChart, GridComponent, TooltipComponent])
 
 const CHANNELS: Record<Channel, { name: string; color: string }> = {
   download: { name: 'Download', color: '#42d8fb' },
@@ -22,7 +22,7 @@ const CHANNELS: Record<Channel, { name: string; color: string }> = {
   upLoadedLatency: { name: 'Upload loaded', color: '#b196ff' },
 }
 
-const VIEWS: Record<'throughput' | 'latency', {
+const VIEWS: Record<'throughput' | 'latency' | 'jitter' | 'loadedLatency', {
   label: string
   unit: string
   channels: Channel[]
@@ -34,18 +34,27 @@ const VIEWS: Record<'throughput' | 'latency', {
     live: { download: 'download', upload: 'upload' }, guide: 100,
   },
   latency: {
-    label: 'Latency', unit: 'ms', channels: ['latency', 'jitter', 'downLoadedLatency', 'upLoadedLatency'],
-    live: { latency: 'latency', download: 'downLoadedLatency', upload: 'upLoadedLatency' }, guide: 40,
+    label: 'Latency', unit: 'ms', channels: ['latency'],
+    live: { latency: 'latency' }, guide: 40,
+  },
+  jitter: {
+    label: 'Jitter', unit: 'ms', channels: ['jitter'],
+    live: { latency: 'jitter' }, guide: 20,
+  },
+  loadedLatency: {
+    label: 'Loaded latency', unit: 'ms', channels: ['downLoadedLatency', 'upLoadedLatency'],
+    live: { download: 'downLoadedLatency', upload: 'upLoadedLatency' }, guide: 60,
   },
 }
 type View = keyof typeof VIEWS
-type ChartOptions = ComposeOption<LineSeriesOption | EffectScatterSeriesOption | GridComponentOption | TooltipComponentOption>
+type ChartOptions = ComposeOption<LineSeriesOption | EffectScatterSeriesOption | DataZoomComponentOption | GridComponentOption | TooltipComponentOption>
 
 function traceLatestSegment(
   chart: ECharts, channel: Channel, previous: number[], current: number[], color: string,
 ) {
   const [x1, y1] = chart.convertToPixel({ seriesId: channel }, previous)
   const [x2, y2] = chart.convertToPixel({ seriesId: channel }, current)
+  if (!chart.containPixel({ gridIndex: 0 }, [x1, y1]) || !chart.containPixel({ gridIndex: 0 }, [x2, y2])) return () => {}
   const surface = chart.getZr()
   const segment = new graphic.Line({
     silent: true, z: 6,
@@ -64,20 +73,22 @@ function traceLatestSegment(
   }
 }
 
-function Plot({ test, view, animate, expanded = false }: {
-  test: TestState; view: View; animate: boolean; expanded?: boolean
+function Plot({ test, view, animate, focusedChannel, expanded = false }: {
+  test: TestState; view: View; animate: boolean; focusedChannel?: Channel; expanded?: boolean
 }) {
   const node = useRef<HTMLDivElement>(null)
   const chart = useRef<ECharts>(null)
   const trace = useRef<{ key: string; remove: () => void } | null>(null)
   const config = VIEWS[view]
-  const visible = config.channels.some(channel => test.series[channel].length > 0)
+  const visible = (focusedChannel ? test.series[focusedChannel].length > 0 :
+    config.channels.some(channel => test.series[channel].length > 0))
 
   useEffect(() => {
     if (!node.current) return
     const element = node.current
     const instance = init(element, undefined, { renderer: 'canvas' })
     chart.current = instance
+    instance.on('datazoom', () => trace.current?.remove())
     const resize = new ResizeObserver(() => {
       trace.current?.remove()
       instance.resize({ silent: true })
@@ -94,12 +105,14 @@ function Plot({ test, view, animate, expanded = false }: {
 
   useEffect(() => {
     if (!chart.current) return
-    const { channels, unit, guide } = config
+    const { unit, guide } = config
+    const channels = focusedChannel ? [focusedChannel] : config.channels
     const start = test.startedAt ?? 0
     const timedPoint = ({ at, value }: Sample) => [Math.max(0, (at - start) / 1000), value]
-    const elapsed = Math.max(0, ...channels.map(channel => ((test.series[channel].at(-1)?.at ?? start) - start) / 1000))
+    const elapsed = Math.max(0, ...config.channels.map(channel => ((test.series[channel].at(-1)?.at ?? start) - start) / 1000))
     const timeSpan = Math.max(5, Math.ceil((elapsed + 0.25) / 5) * 5)
-    const live = test.status === 'running' ? config.live[test.phase] : undefined
+    const active = test.status === 'running' ? config.live[test.phase] : undefined
+    const live = active && channels.includes(active) ? active : undefined
     const color = live ? CHANNELS[live].color : undefined
     const liveSamples = live ? test.series[live] : undefined
     const current = liveSamples?.at(-1)
@@ -136,18 +149,19 @@ function Plot({ test, view, animate, expanded = false }: {
       animationDuration: 360,
       animationDurationUpdate: 440,
       animationEasingUpdate: 'cubicOut',
-      grid: { top: 25, bottom: 32, left: 64, right: 22 },
+      grid: { top: 25, bottom: expanded ? 65 : 32, left: 64, right: 22 },
       tooltip: {
         trigger: 'axis', renderMode: 'richText', valueFormatter: value => {
           const reading = Array.isArray(value) ? value[1] : value
           return typeof reading === 'number' ? `${formatReading(reading)} ${unit}` : 'N/A'
         },
-        axisPointer: { type: 'line', lineStyle: { color: '#8298b3', type: 'dashed' } },
+        axisPointer: { type: 'line', snap: true, lineStyle: { color: '#8298b3', type: 'dashed' } },
         backgroundColor: '#101b2b', borderColor: '#39516d', textStyle: { color: '#e7edf6', fontSize: 14 },
       },
       xAxis: {
-        type: 'value', min: 0, max: timeSpan, interval: timeSpan / 5,
-        axisLabel: { ...axisText, formatter: '{value}s', hideOverlap: true },
+        type: 'value', min: 0, max: timeSpan, splitNumber: 5, minInterval: 0.01,
+        axisLabel: { ...axisText, formatter: value => `${Number(value.toFixed(2))}s`, hideOverlap: true },
+        axisPointer: { label: { formatter: ({ value }) => `${formatReading(Number(value), 3)} s` } },
         splitLine: { show: true, lineStyle: { color: '#223347' } },
         axisLine: { show: true, lineStyle: { color: '#3b506a' } },
         axisTick: { show: false },
@@ -159,6 +173,17 @@ function Plot({ test, view, animate, expanded = false }: {
         axisLabel: { ...axisText, hideOverlap: true },
         splitLine: { lineStyle: { color: '#223347' } },
       },
+      dataZoom: expanded ? [
+        { id: 'time-inside', type: 'inside', xAxisIndex: 0, filterMode: 'none', minValueSpan: 0.25 },
+        {
+          id: 'time-slider', type: 'slider', xAxisIndex: 0, filterMode: 'none', minValueSpan: 0.25,
+          bottom: 9, height: 20, left: 64, right: 22, show: visible, showDataShadow: false,
+          backgroundColor: '#0e1826', borderColor: '#354c65', fillerColor: '#23465d',
+          handleStyle: { color: '#8bcfe5', borderColor: '#a6dfef' },
+          moveHandleStyle: { color: '#52748f' }, textStyle: axisText,
+          labelFormatter: value => `${formatReading(value, 2)} s`,
+        },
+      ] : [],
       series,
     }
     chart.current.setOption(options, { replaceMerge: ['series', 'yAxis'] })
@@ -176,7 +201,7 @@ function Plot({ test, view, animate, expanded = false }: {
         remove: traceLatestSegment(chart.current, live, timedPoint(previous), timedPoint(current), color),
       }
     }
-  }, [test, config, visible, animate])
+  }, [test, config, visible, animate, expanded, focusedChannel])
 
   return (
     <div className={expanded ? 'plot expanded' : 'plot'}>
@@ -210,7 +235,11 @@ function SampleStats({ test, view }: { test: TestState; view: View }) {
 export function SignalChart({ test, animate }: { test: TestState; animate: boolean }) {
   const [view, setView] = useState<View>('throughput')
   const [popup, setPopup] = useState<'graph' | 'stats' | null>(null)
+  const [focus, setFocus] = useState<Partial<Record<View, Channel>>>({})
+  const [zoomReset, setZoomReset] = useState(0)
   const { label, unit, channels } = VIEWS[view]
+  const focusedChannel = focus[view]
+  const hasVisibleSamples = (focusedChannel ? [focusedChannel] : channels).some(channel => test.series[channel].length > 0)
   return (
     <section className="panel signal-panel" id="signals" aria-labelledby="signals-heading">
       <div className="panel-heading">
@@ -224,18 +253,31 @@ export function SignalChart({ test, animate }: { test: TestState; animate: boole
           <button className="icon-button expand-button" aria-haspopup="dialog" onClick={() => setPopup('graph')} aria-label="Expand graph" title="Expand graph"><Expand size={17} /></button>
         </div>
       </div>
-      <Plot key={view} test={test} view={view} animate={animate} />
+      <Plot key={view} test={test} view={view} animate={animate} focusedChannel={focusedChannel} />
       <div className="signal-footer">
         <ul className="signal-readings" aria-label="Latest signal samples">
           {channels.map(channel => {
             const current = test.series[channel].at(-1)?.value ?? null
-            return <li key={channel}><ChannelName channel={channel} /><strong>{formatReading(current)}{current !== null && <small> {unit}</small>}</strong></li>
+            const reading = <><ChannelName channel={channel} /><strong>{formatReading(current)}{current !== null && <small> {unit}</small>}</strong></>
+            return <li key={channel}>{channels.length === 1 ? reading : (
+              <button type="button" className="signal-channel" aria-label={`Isolate ${CHANNELS[channel].name}`} aria-pressed={focusedChannel === channel}
+                title={focusedChannel === channel ? 'Show both traces' : `Show ${CHANNELS[channel].name} only`}
+                onClick={() => setFocus({ ...focus, [view]: focusedChannel === channel ? undefined : channel })}>
+                {reading}
+              </button>
+            )}</li>
           })}
         </ul>
         <button className="secondary-button details-button" aria-haspopup="dialog" onClick={() => setPopup('stats')}><List size={16} /> Sample stats</button>
       </div>
       {popup === 'graph' && <Dialog wide title={`${label} · ${unit}`} close={() => setPopup(null)}>
-        <Plot expanded test={test} view={view} animate={animate} />
+        <div className="plot-tools">
+          <span>Drag the time range or scroll over the plot to zoom.</span>
+          <button type="button" className="secondary-button details-button" disabled={!hasVisibleSamples}
+            onClick={() => setZoomReset(zoomReset + 1)}><RotateCcw size={14} /> Reset zoom</button>
+        </div>
+        <Plot key={`${test.startedAt}-${zoomReset}`} expanded test={test} view={view} animate={animate} focusedChannel={focusedChannel} />
+        <p className="plot-stats-caption">Full-run sample statistics</p>
         <SampleStats test={test} view={view} />
       </Dialog>}
       {popup === 'stats' && <Dialog wide title={`${label} sample statistics`} close={() => setPopup(null)}>
