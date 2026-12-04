@@ -34,6 +34,13 @@ test('credential responses can supply a relay and reject unusable data', () => {
   assert.equal(turnCredentials({ ...credentials, error: 'No credentials', server: 'relay.example' }, ''), null)
   assert.equal(turnCredentials({ ...credentials, urls: ['turn:relay.example:3478?transport=tcp'] }, ''), null)
   assert.equal(turnCredentials({ ...credentials, username: ' ', server: 'relay.example' }, ''), null)
+  assert.deepEqual(turnCredentials({ iceServers: [
+    { urls: ['stun:relay.example:3478'] },
+    { ...credentials, urls: ['turn:relay.example:3478?transport=udp'] },
+  ] }, ''), { ...credentials, server: 'relay.example:3478' })
+  assert.deepEqual(turnCredentials({ iceServers: {
+    ...credentials, urls: ['turn:relay.example:3478?transport=udp'],
+  } }, ''), { ...credentials, server: 'relay.example:3478' })
 })
 
 test('both zero and total packet loss are valid final results', () => {
@@ -48,15 +55,15 @@ test('both zero and total packet loss are valid final results', () => {
 test('the example issuer checks its bearer token before requesting temporary credentials', async context => {
   const env = { NETSCOPE_ACCESS_TOKEN: 'fixture-access', TURN_KEY_ID: 'fixture-key-id', TURN_KEY_API_TOKEN: 'fixture-server-secret' }
   const response = context.mock.method(globalThis, 'fetch', async (url, request) => {
-    assert.equal(url, 'https://rtc.live.cloudflare.com/v1/turn/keys/fixture-key-id/credentials/generate')
+    assert.equal(url, 'https://rtc.live.cloudflare.com/v1/turn/keys/fixture-key-id/credentials/generate-ice-servers')
     assert.equal(request.headers.Authorization, 'Bearer fixture-server-secret')
     assert.equal(request.redirect, 'error')
     assert.deepEqual(JSON.parse(request.body), { ttl: 300 })
     return Response.json({
-      iceServers: {
-        username: 'temporary-user', credential: 'temporary-password',
-        urls: ['stun:relay.example:3478', 'turn:relay.example:3478?transport=udp'],
-      },
+      iceServers: [
+        { urls: ['stun:relay.example:3478'] },
+        { username: 'temporary-user', credential: 'temporary-password', urls: ['turn:relay.example:3478?transport=udp'] },
+      ],
     }, { status: 201 })
   })
   const endpoint = 'https://issuer.example/turn-credentials'
@@ -66,7 +73,7 @@ test('the example issuer checks its bearer token before requesting temporary cre
   const accepted = await issuer.fetch(new Request(endpoint, { headers: { Authorization: 'Bearer fixture-access' } }), env)
   assert.equal(accepted.status, 200)
   assert.equal(accepted.headers.get('Cache-Control'), 'no-store')
-  assert.deepEqual(await accepted.json(), {
-    username: 'temporary-user', credential: 'temporary-password', urls: ['turn:relay.example:3478?transport=udp'],
+  assert.deepEqual(turnCredentials(await accepted.json(), ''), {
+    username: 'temporary-user', credential: 'temporary-password', server: 'relay.example:3478',
   })
 })

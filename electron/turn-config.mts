@@ -40,7 +40,7 @@ function udpRelay(value: unknown): string | null {
   return match ? turnRelay(match[1]) : null
 }
 
-export function turnCredentials(value: unknown, requestedRelay: string): TurnCredentials | null {
+function turnCredentialsFromEntry(value: unknown, requestedRelay: string): TurnCredentials | null {
   if (!value || typeof value !== 'object') return null
   const { username, credential, server, urls, error } = value as Record<string, unknown>
   if (error || typeof username !== 'string' || !username.trim() || username.length > 512 ||
@@ -48,6 +48,18 @@ export function turnCredentials(value: unknown, requestedRelay: string): TurnCre
   const relay = requestedRelay || turnRelay(server) ||
     (Array.isArray(urls) ? urls.map(udpRelay).find(Boolean) : null)
   return relay ? { username, credential, server: relay } : null
+}
+
+export function turnCredentials(value: unknown, requestedRelay: string): TurnCredentials | null {
+  if (!value || typeof value !== 'object') return null
+  const { iceServers, error } = value as Record<string, unknown>
+  if (error) return null
+  const entries = Array.isArray(iceServers) ? iceServers : [iceServers ?? value]
+  for (const entry of entries) {
+    const credentials = turnCredentialsFromEntry(entry, requestedRelay)
+    if (credentials) return credentials
+  }
+  return null
 }
 
 export function turnResult(value: unknown): TurnResult {

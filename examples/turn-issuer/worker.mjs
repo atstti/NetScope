@@ -31,7 +31,7 @@ export default {
     if (!token || !(await sameToken(token, NETSCOPE_ACCESS_TOKEN))) return fail('Unauthorized', 401)
 
     try {
-      const turn = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(TURN_KEY_ID)}/credentials/generate`, {
+      const turn = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(TURN_KEY_ID)}/credentials/generate-ice-servers`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${TURN_KEY_API_TOKEN}`,
@@ -43,13 +43,8 @@ export default {
       })
       if (!turn.ok) return fail('Credential issuer unavailable', 502)
       const { iceServers } = await turn.json()
-      if (!iceServers?.username || !iceServers?.credential) return fail('Credential issuer unavailable', 502)
-      const urls = (Array.isArray(iceServers.urls) ? iceServers.urls : [iceServers.urls])
-        .filter(url => typeof url === 'string' && /^turn:[^?]+(?:\?transport=udp)?$/i.test(url))
-      if (!urls.length) return fail('UDP relay unavailable', 502)
-      return Response.json({
-        username: iceServers.username, credential: iceServers.credential, urls,
-      }, { headers: CONTENT_HEADERS })
+      if (!Array.isArray(iceServers) || !iceServers.length) return fail('Credential issuer unavailable', 502)
+      return Response.json({ iceServers }, { headers: CONTENT_HEADERS })
     } catch {
       return fail('Credential issuer unavailable', 502)
     }

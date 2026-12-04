@@ -14,7 +14,7 @@ NetScope のパケット損失測定は、利用者が許可した TURN 中継�
 
 ## 既存の発行元を使う
 
-発行元は `GET` に対して、`username`、`credential`、必要に応じて `server` または `urls` を JSON で返します。`server` はホスト名とポート、`urls` は `turn:host:port?transport=udp` を含む配列です。NetScope は UDP 中継を選びます。URL のクエリやフラグメントは使わず、アクセス制御が必要なら Bearer ヘッダーを使います。
+発行元は `GET` に対して、`username`、`credential`、必要に応じて `server` または `urls` を JSON で返します。`server` はホスト名とポート、`urls` は `turn:host:port?transport=udp` を含む配列です。Cloudflare Realtime の公式 API が返す `iceServers` 形式にも対応します。NetScope は UDP 中継を選びます。URL のクエリやフラグメントは使わず、アクセス制御が必要なら Bearer ヘッダーを使います。
 
 ## Cloudflare Workers で発行元を用意する
 
