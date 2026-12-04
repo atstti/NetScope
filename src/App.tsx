@@ -1,3 +1,5 @@
+import { CLOUDFLARE_TURN_HOST } from '../electron/turn-config.mjs'
+import type { TurnKeyInfo, TurnRequest } from '../electron/turn-config.mjs'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   Activity, ArrowDown, ArrowUp, AudioLines, ChevronRight, Cloud, Cpu, Gauge as GaugeIcon, Info,
@@ -72,7 +74,7 @@ function MetricsPanel({ test, showDetails }: { test: TestState; showDetails: () 
 const PACKET_LOSS_STATE = {
   disabled: 'Packet loss requires an enabled TURN configuration.',
   pending: 'Packet loss will run after the speed test.',
-  running: 'Checking the credentials endpoint and UDP relay.',
+  running: 'Checking TURN credentials and the UDP relay.',
   credentials: 'Could not retrieve TURN credentials. Check the URL, access token and relay.',
   relay: 'The UDP relay could not complete the test. Check the relay and UDP access.',
   timeout: 'The TURN test timed out.',
@@ -88,6 +90,9 @@ function TestDetails({ test, turnEnabled, configureTurn }: {
   let packetLossMessage: string
   if (packetLoss.status === 'complete') {
     packetLossMessage = `${packetLoss.lost} of ${packetLoss.sent} UDP packets did not return.`
+  } else if (packetLoss.status === 'credentials' && packetLoss.provider === 'cloudflare') {
+    const status = packetLoss.httpStatus ? ` (HTTP ${packetLoss.httpStatus})` : ''
+    packetLossMessage = `Could not retrieve Cloudflare TURN credentials${status}. Check the saved TURN Key ID and Secret.`
   } else {
     packetLossMessage = packetLoss.status === 'disabled' && turnEnabled
       ? 'Packet loss is enabled for the next test.'
@@ -144,6 +149,7 @@ export function App() {
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [prefs, setPrefs] = useState(preferences)
   const [turn, setTurn] = useState(loadTurnSettings)
+  const [turnKey, setTurnKey] = useState<TurnKeyInfo | null>(null)
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [version, setVersion] = useState(__NETSCOPE_VERSION__)
   const [navigation, setNavigation] = useState<'overview' | 'signals'>('overview')
@@ -151,6 +157,7 @@ export function App() {
 
   useEffect(() => {
     void window.netscope?.version().then(setVersion).catch(() => {})
+    void window.netscope?.turnKeyStatus().then(setTurnKey).catch(() => {})
     const media = matchMedia('(prefers-reduced-motion: reduce)')
     const change = () => setReducedMotion(media.matches)
     media.addEventListener('change', change)
@@ -170,7 +177,15 @@ export function App() {
   const aggregate = stats(test.series[direction])
   const speedComplete = complete || test.phase === 'packetLoss'
   const reading = speedComplete ? test.metrics[direction] : aggregate.latest
-  const consentTurn = turn.enabled && window.netscope ? turn : null
+  let consentTurn: TurnRequest | null = null
+  if (turn.enabled && window.netscope) {
+    if (turn.provider === 'cloudflare' && turnKey) consentTurn = { provider: 'cloudflare' }
+    if (turn.provider === 'endpoint' && turn.endpoint) {
+      consentTurn = { endpoint: turn.endpoint, relay: turn.relay, accessToken: turn.accessToken }
+    }
+  }
+  const turnHost = consentTurn && ('provider' in consentTurn ? CLOUDFLARE_TURN_HOST : new URL(consentTurn.endpoint).host)
+  const relay = consentTurn && ('provider' in consentTurn ? 'the Cloudflare TURN relay' : consentTurn.relay || 'the relay returned by that endpoint')
   const range = prefs.range === 'auto' ? automaticRange(aggregate.max ?? reading) : prefs.range
   const error = test.error ? ERRORS[test.error] : null
   const animate = prefs.animation && !reducedMotion
@@ -278,7 +293,7 @@ export function App() {
         <Dialog title={`Start ${PROFILES[mode].label}`} close={() => setDialog(null)}>
           <div className="consent-usage"><Activity size={17} /><strong>Up to {payloadMb(mode)} MB</strong><span>Test payload, plus network overhead</span></div>
           <PrivacyDetails />
-          {consentTurn && <p className="turn-consent"><strong>Packet loss via TURN</strong> NetScope contacts {new URL(consentTurn.endpoint).host} for temporary credentials and sends UDP test packets through {consentTurn.relay || 'the relay returned by that endpoint'} after the speed test.</p>}
+          {consentTurn && <p className="turn-consent"><strong>Packet loss via TURN</strong> NetScope contacts {turnHost} for temporary credentials and sends UDP test packets through {relay} after the speed test.</p>}
           <div className="dialog-actions">
             <button className="secondary-button" autoFocus onClick={() => setDialog(null)}>Cancel</button>
             <button className="run-button" onClick={() => { setDialog(null); setDirection('download'); start(mode, consentTurn) }}><Play size={15} fill="currentColor" /> Start measurement</button>
@@ -302,10 +317,10 @@ export function App() {
       )}
       {dialog === 'turn' && (
         <Dialog title="TURN settings" close={() => setDialog(null)}>
-          <TurnSettings value={turn} close={() => setDialog(null)} save={value => {
+          <TurnSettings value={turn} storedKey={turnKey} updateKey={setTurnKey} close={() => setDialog(null)} save={value => {
             saveTurnSettings(value)
             setTurn(value)
-            setDialog(null)
+            setDialog(current => current === 'turn' ? null : current)
           }} />
         </Dialog>
       )}

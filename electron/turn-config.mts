@@ -1,7 +1,26 @@
-export type TurnRequest = { endpoint: string; relay: string; accessToken: string }
+export const CLOUDFLARE_TURN_HOST = 'rtc.live.cloudflare.com'
+export type TurnEndpoint = { endpoint: string; relay: string; accessToken: string }
+export type TurnRequest = TurnEndpoint | { provider: 'cloudflare' }
+export type CloudflareTurnKey = { id: string; secret: string }
+export type TurnKeyInfo = { id: string; persistent: boolean }
 export type TurnCredentials = { server: string; username: string; credential: string }
 export type TurnResult = { status: 'complete'; sent: number; lost: number } |
-  { status: 'credentials' | 'relay' | 'timeout' | 'cancelled' }
+  { status: 'credentials'; provider?: 'cloudflare' | 'endpoint'; httpStatus?: number } |
+  { status: 'relay' | 'timeout' | 'cancelled' }
+
+export function cloudflareTurnKey(value: unknown): CloudflareTurnKey | null {
+  if (!value || typeof value !== 'object') return null
+  const { id, secret } = value as Record<string, unknown>
+  if (typeof id !== 'string' || typeof secret !== 'string') return null
+  const cleanId = id.trim()
+  const cleanSecret = secret.trim()
+  if (!/^[a-z\d_-]{1,128}$/i.test(cleanId) || !/^[\x21-\x7e]{1,4096}$/.test(cleanSecret)) return null
+  return { id: cleanId, secret: cleanSecret }
+}
+
+export function cloudflareTurnEndpoint(id: string) {
+  return `https://${CLOUDFLARE_TURN_HOST}/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`
+}
 
 export function turnRelay(value: unknown): string | null {
   if (typeof value !== 'string') return null
@@ -18,7 +37,7 @@ export function turnRelay(value: unknown): string | null {
   }
 }
 
-export function turnRequest(value: unknown): TurnRequest | null {
+export function turnRequest(value: unknown): TurnEndpoint | null {
   if (!value || typeof value !== 'object') return null
   const { endpoint, relay, accessToken } = value as Record<string, unknown>
   if (typeof endpoint !== 'string' || endpoint.length > 2048 || typeof relay !== 'string' ||

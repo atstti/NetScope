@@ -23,4 +23,4 @@
 
 ## データの取り扱い
 
-利用者の同意後にのみ測定先へ接続します。Cloudflare には接続元 IP と測定用 HTTP リクエストが届きます。NetScope は `logAimApiUrl` と `logMeasurementApiUrl` を無効化しています。測定後にゼロバイトの補助 GET を一回試み、公開 CORS 応答ヘッダーから IP、拠点、ISP 名または ASN を取得できる場合だけ表示します。提供されるヘッダーはエッジや API によって異なります。TURN を有効にした場合、同意後に設定した HTTPS 発行元に接続し、設定された中継先へ UDP 測定通信を送ります。発行された TURN 資格情報と発行元アクセストークンはアプリのメモリに一時保持します。履歴の永続化は後続 Phase の対象です。[Cloudflare プライバシーポリシー](https://www.cloudflare.com/privacypolicy/)
+利用者の同意後にのみ測定先へ接続します。Cloudflare には接続元 IP と測定用 HTTP リクエストが届きます。NetScope は `logAimApiUrl` と `logMeasurementApiUrl` を無効化しています。測定後にゼロバイトの補助 GET を一回試み、公開 CORS 応答ヘッダーから IP、拠点、ISP 名または ASN を取得できる場合だけ表示します。提供されるヘッダーはエッジや API によって異なります。TURN を有効にした場合、同意後に Cloudflare の資格情報 API または設定した HTTPS 発行元に接続し、TURN 中継へ UDP 測定通信を送ります。Cloudflare TURN キーの永続保存は OS 暗号化が使える場合に限ります。発行された TURN 資格情報とカスタム発行元のアクセストークンはアプリのメモリに一時保持します。履歴の永続化は後続 Phase の対象です。[Cloudflare プライバシーポリシー](https://www.cloudflare.com/privacypolicy/)

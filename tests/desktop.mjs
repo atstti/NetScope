@@ -45,6 +45,12 @@ try {
   await details.getByRole('button', { name: 'TURN settings', exact: true }).click()
   const turn = page.getByRole('dialog', { name: 'TURN settings', exact: true })
   await turn.getByLabel('Measure packet loss').check()
+  assert.equal(await turn.getByRole('button', { name: 'Cloudflare key', exact: true }).getAttribute('aria-pressed'), 'true')
+  await turn.getByLabel('TURN Key ID').fill('turn-key-fixture')
+  assert.equal(await turn.getByLabel('TURN Key Secret').getAttribute('type'), 'password')
+  await turn.getByRole('button', { name: 'Save TURN settings' }).click()
+  await turn.getByRole('alert').getByText(/Enter the Key ID and Secret/).waitFor()
+  await turn.getByRole('button', { name: 'Credentials URL', exact: true }).click()
   await turn.getByLabel('Credentials URL').fill('http://example.org/turn-credentials')
   await turn.getByRole('button', { name: 'Save TURN settings' }).click()
   await turn.getByRole('alert').getByText(/Enter an HTTPS credentials URL/).waitFor()
@@ -52,7 +58,7 @@ try {
   await turn.getByLabel('Endpoint access token').fill('fixture-access-token')
   await turn.getByRole('button', { name: 'Save TURN settings' }).click()
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('netscope.turn'))),
-    { enabled: true, endpoint: 'https://example.org/turn-credentials', relay: '' })
+    { provider: 'endpoint', enabled: true, endpoint: 'https://example.org/turn-credentials', relay: '' })
 
   await page.getByRole('button', { name: 'Start test', exact: true }).click()
   const consent = page.getByRole('dialog', { name: 'Start Quick Test', exact: true })

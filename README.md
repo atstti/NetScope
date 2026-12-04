@@ -2,12 +2,12 @@
 
 **Professional Network Analyzer** by **ai_atsushi**
 
-Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.1.3 は Phase 1・2 を対象とし、Quick Test、Full Test、円形メーター、実測サンプルの時系列表示、接続情報と診断値を提供します。設定した TURN 中継でパケット損失も測定できます。
+Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.1.4 は Phase 1・2 を対象とし、Quick Test、Full Test、円形メーター、実測サンプルの時系列表示、接続情報と診断値を提供します。Cloudflare Realtime の TURN キーを設定するとパケット損失も測定できます。
 
 - [日本語操作マニュアル](docs/manual-ja.md)
 - [測定仕様とデータの取り扱い](docs/measurement.md)
 - [依存関係とライセンス](docs/dependencies.md)
-- [TURN 設定と Cloudflare Worker の導入](docs/turn-ja.md)
+- [パケット損失を有効にする TURN 設定](docs/turn-ja.md)
 
 ## ダウンロード
 

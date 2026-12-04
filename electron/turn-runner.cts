@@ -1,11 +1,12 @@
-import { BrowserWindow, ipcMain, net } from 'electron'
+import { app, BrowserWindow, ipcMain, net, safeStorage } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
-import { turnCredentials, turnRequest, turnResult } from './turn-config.mjs'
+import { cloudflareTurnEndpoint, cloudflareTurnKey, turnCredentials, turnRequest, turnResult } from './turn-config.mjs'
+import { createTurnKeyStore } from './turn-key-store.mjs'
 import type { TurnCredentials, TurnResult } from './turn-config.mjs'
 
 const entry = 'app://netscope/turn.html'
-const CREDENTIAL_TIMEOUT_MS = 5_000
+const CREDENTIAL_TIMEOUT_MS = 10_000
 const RELAY_TIMEOUT_MS = 16_000
 const MAX_CREDENTIAL_BYTES = 16_384
 
@@ -44,6 +45,30 @@ export function registerTurn(
   lockDown: (window: BrowserWindow) => void,
 ) {
   let active: Run | null = null
+  const keyStore = createTurnKeyStore(path.join(app.getPath('userData'), 'turn-key.enc'), {
+    available: () => process.platform === 'darwin' || process.platform === 'win32'
+      ? safeStorage.isAsyncEncryptionAvailable()
+      : Promise.resolve(false),
+    encrypt: text => safeStorage.encryptStringAsync(text),
+    decrypt: async bytes => (await safeStorage.decryptStringAsync(bytes)).result,
+  })
+
+  ipcMain.handle('netscope:turn-key-status', event => {
+    if (!isAppFrame(event)) throw new Error('Untrusted IPC sender')
+    return keyStore.status()
+  })
+
+  ipcMain.handle('netscope:turn-key-save', (event, input: unknown) => {
+    if (!isAppFrame(event)) throw new Error('Untrusted IPC sender')
+    const key = cloudflareTurnKey(input)
+    if (!key) throw new Error('Invalid Cloudflare TURN key')
+    return keyStore.save(key)
+  })
+
+  ipcMain.handle('netscope:turn-key-forget', event => {
+    if (!isAppFrame(event)) throw new Error('Untrusted IPC sender')
+    return keyStore.forget()
+  })
 
   function isTurnFrame(event: IpcMainInvokeEvent, run: Run) {
     return run.window?.webContents === event.sender &&
@@ -52,8 +77,11 @@ export function registerTurn(
 
   ipcMain.handle('netscope:turn-start', (event, input: unknown): Promise<TurnResult> => {
     if (!isAppFrame(event)) throw new Error('Untrusted IPC sender')
-    const request = turnRequest(input)
-    if (!request || active) return Promise.resolve({ status: 'credentials' })
+    const direct = input !== null && typeof input === 'object' && 'provider' in input &&
+      input.provider === 'cloudflare'
+    const request = direct ? null : turnRequest(input)
+    const provider = direct ? 'cloudflare' : 'endpoint'
+    if ((!direct && !request) || active) return Promise.resolve({ status: 'credentials', provider })
 
     return new Promise(resolve => {
       const owner = event.sender
@@ -76,16 +104,31 @@ export function registerTurn(
       active = run
       owner.once('destroyed', cancelOnClose)
 
-      run.timeout = setTimeout(() => run.finish({ status: 'credentials' }), CREDENTIAL_TIMEOUT_MS)
-      const headers = new Headers({ Accept: 'application/json' })
-      if (request.accessToken) headers.set('Authorization', `Bearer ${request.accessToken}`)
-      void net.fetch(request.endpoint, {
-        headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
-        signal: run.abort.signal,
-      }).then(readCredentials).then(data => {
+      run.timeout = setTimeout(() => run.finish({ status: 'credentials', provider }), CREDENTIAL_TIMEOUT_MS)
+      async function requestCredentials() {
+        const key = direct ? await keyStore.key() : null
+        const endpoint = key ? cloudflareTurnEndpoint(key.id) : request?.endpoint
+        if (!endpoint || active !== run) return
+        const headers = new Headers({ Accept: 'application/json' })
+        const token = key?.secret ?? request?.accessToken
+        if (token) headers.set('Authorization', `Bearer ${token}`)
+        if (key) headers.set('Content-Type', 'application/json')
+        return net.fetch(endpoint, {
+          headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
+          signal: run.abort.signal,
+          method: key ? 'POST' : 'GET',
+          body: key ? JSON.stringify({ ttl: 300 }) : undefined,
+        })
+      }
+
+      void requestCredentials().then(async response => {
+        if (!response?.ok) {
+          return run.finish({ status: 'credentials', provider, httpStatus: response?.status })
+        }
+        const data = await readCredentials(response)
         if (active !== run) return
-        run.credentials = turnCredentials(data, request.relay)
-        if (!run.credentials) return run.finish({ status: 'credentials' })
+        run.credentials = turnCredentials(data, request?.relay ?? '')
+        if (!run.credentials) return run.finish({ status: 'credentials', provider })
         clearTimeout(run.timeout)
         run.timeout = setTimeout(() => run.finish({ status: 'timeout' }), RELAY_TIMEOUT_MS)
         try {
@@ -104,7 +147,7 @@ export function registerTurn(
         } catch {
           run.finish({ status: 'relay' })
         }
-      }).catch(() => run.finish({ status: 'credentials' }))
+      }).catch(() => run.finish({ status: 'credentials', provider }))
     })
   })
 

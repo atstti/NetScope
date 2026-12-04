@@ -1,18 +1,20 @@
 # NetScope の TURN 設定
 
-NetScope のパケット損失測定は、利用者が許可した TURN 中継サーバーと、短命の資格情報を返す HTTPS エンドポイントを使います。TURN を有効にすると、Quick Test と Full Test の速度測定が終わったあと、100 個の UDP パケットを中継経由で往復させます。結果と送信・未到達件数は `Test details` で確認できます。[Cloudflare Speedtest の TURN 仕様](https://github.com/cloudflare/speedtest#packetloss)
+NetScope は Cloudflare Realtime TURN のキーから測定用の一時資格情報を取得できます。TURN を有効にすると、Quick Test や Full Test の速度測定後に 100 個の UDP パケットを中継経由で往復させます。結果と送信・未到達件数は `Test details → Packet loss` で確認できます。[Cloudflare Speedtest の TURN 仕様](https://github.com/cloudflare/speedtest#packetloss)
 
-## アプリに設定する
+## Cloudflare TURN を設定する
 
-1. `Settings → TURN settings` を開きます。
-2. `Measure packet loss` をオンにし、`Credentials URL` に資格情報を発行する HTTPS URL を入力します。
-3. 発行元が中継先を返さない場合は `TURN relay` にホスト名と UDP ポートを入力します。Cloudflare Realtime TURN なら `turn.cloudflare.com:3478` です。
-4. 発行元が Bearer 認証を使う場合は、発行元専用のトークンを `Endpoint access token` に入力して保存します。トークンはアプリの起動中だけ保持されます。
-5. テスト開始時の同意画面で接続先を確認し、`Start measurement` を押します。
+1. `Settings → TURN settings → Cloudflare key` を開きます。
+2. Cloudflare ダッシュボードの Realtime TURN で作成したキーの `TURN Key ID` と `TURN Key Secret` を入力します。
+3. `Measure packet loss` をオンにし、`Save TURN settings` を押します。Quick Test を開始して、完了後に結果を確認します。
+
+NetScope は測定時に Cloudflare から 5 分間有効な資格情報を取得します。Key ID と Secret は macOS／Windows の OS 暗号化が使える場合は端末内に暗号化して保存します。`Key saved for this session` と表示された場合は起動中だけ保持し、再起動後に設定し直します。アプリに保存したキーは `Forget key` で削除できます。[Cloudflare Realtime TURN のキーと資格情報](https://developers.cloudflare.com/realtime/turn/generate-credentials/)
 
 資格情報の取得や TURN への接続に失敗すると、パケット損失は `N/A` になり、詳細画面に理由が表示されます。速度測定で取得した値は参照できます。
 
 ## 既存の発行元を使う
+
+`Settings → TURN settings` で `Credentials URL` タブを選択し、`Measure packet loss` をオンにします。発行元の HTTPS URL を入力し、中継先が応答に含まれない場合は `TURN relay` にホスト名と UDP ポートを入力します。発行元が Bearer 認証を使う場合は専用トークンを `Endpoint access token` に入力します。トークンは起動中だけ保持されます。
 
 発行元は `GET` に対して、`username`、`credential`、必要に応じて `server` または `urls` を JSON で返します。`server` はホスト名とポート、`urls` は `turn:host:port?transport=udp` を含む配列です。Cloudflare Realtime の公式 API が返す `iceServers` 形式にも対応します。NetScope は UDP 中継を選びます。URL のクエリやフラグメントは使わず、アクセス制御が必要なら Bearer ヘッダーを使います。
 

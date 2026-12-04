@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { turnCredentials, turnRelay, turnRequest, turnResult } from '../electron/turn-config.mts'
+import { cloudflareTurnEndpoint, cloudflareTurnKey, turnCredentials, turnRelay, turnRequest, turnResult } from '../electron/turn-config.mts'
 import issuer from '../examples/turn-issuer/worker.mjs'
+
+test('a Cloudflare TURN key always targets the official credential API', () => {
+  const key = cloudflareTurnKey({ id: ' key-fixture ', secret: ' fixture-secret ' })
+  assert.deepEqual(key, { id: 'key-fixture', secret: 'fixture-secret' })
+  assert.equal(cloudflareTurnEndpoint(key.id),
+    'https://rtc.live.cloudflare.com/v1/turn/keys/key-fixture/credentials/generate-ice-servers')
+  assert.equal(cloudflareTurnKey({ id: '../key', secret: 'fixture-secret' }), null)
+  assert.equal(cloudflareTurnKey({ id: 'key', secret: 'fixture\nsecret' }), null)
+})
 
 test('the credential request accepts HTTPS and validates the optional UDP relay', () => {
   assert.deepEqual(turnRequest({
