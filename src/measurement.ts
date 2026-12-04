@@ -1,4 +1,5 @@
 import type { MeasurementConfig, MeasurementSummary } from '@cloudflare/speedtest'
+import type { TurnResult } from '../electron/turn-config.mjs'
 
 export const TEST_SERVER = 'https://speed.cloudflare.com'
 export const RANGES = [100, 500, 1000, 2500, 5000, 10000] as const
@@ -8,7 +9,8 @@ export type Channel = 'download' | 'upload' | 'latency' | 'jitter' | 'downLoaded
 export type Sample = { at: number; value: number }
 export type Series = Record<Channel, Sample[]>
 export type Metrics = Record<Channel | 'packetLoss' | 'bufferbloat', number | null>
-export type TestPhase = 'latency' | 'download' | 'upload'
+export type TestPhase = 'latency' | 'download' | 'upload' | 'packetLoss'
+export type PacketLoss = TurnResult | { status: 'disabled' | 'pending' | 'running' | 'skipped' }
 export type TestStatus = 'ready' | 'running' | 'complete' | 'error' | 'cancelled'
 export type TestError = 'offline' | 'disconnected' | 'server' | 'timeout' | 'api' | 'partial'
 export type ServerInfo = { colo: string; ip: string; network: string }
@@ -22,6 +24,7 @@ export type TestState = {
   startedAt: number | null
   endedAt: number | null
   metrics: Metrics
+  packetLoss: PacketLoss
   series: Series
   server: ServerInfo | null
 }
@@ -70,7 +73,7 @@ export function payloadMb(mode: Mode) {
 export function emptyTest(mode: Mode): TestState {
   return {
     status: 'ready', phase: 'latency', mode, step: 0,
-    startedAt: null, endedAt: null, server: null,
+    startedAt: null, endedAt: null, server: null, packetLoss: { status: 'disabled' },
     metrics: {
       download: null, upload: null, latency: null, jitter: null,
       downLoadedLatency: null, upLoadedLatency: null, packetLoss: null, bufferbloat: null,

@@ -1,5 +1,6 @@
 import SpeedTest from '@cloudflare/speedtest'
 import type { BandwidthPoint, Results } from '@cloudflare/speedtest'
+import type { TurnRequest } from '../electron/turn-config.mjs'
 import { useEffect, useRef, useState } from 'react'
 import { emptyTest, jitterSeries, numeric, PROFILES, readMetrics, TEST_SERVER, updateLatency } from './measurement'
 import type { Mode, Series, TestError, TestPhase, TestState } from './measurement'
@@ -61,6 +62,11 @@ export function useSpeedTest() {
     active.current = null
     clearTimeout(run.timeout)
     run.engine.pause()
+    const lossStatus = run.model.packetLoss.status
+    if (lossStatus === 'running') void window.netscope?.cancelPacketLoss().catch(() => {})
+    if (lossStatus === 'running' || lossStatus === 'pending') {
+      run.model = { ...run.model, packetLoss: { status: status === 'cancelled' ? 'cancelled' : 'skipped' } }
+    }
     run.model = {
       ...run.model, status, error, httpStatus: run.httpStatus, endedAt: Date.now(),
     }
@@ -92,7 +98,7 @@ export function useSpeedTest() {
     })
   }
 
-  function start(mode: Mode) {
+  function start(mode: Mode, turn: TurnRequest | null) {
     if (active.current) return
     metadata.current?.abort()
     if (!navigator.onLine) {
@@ -100,7 +106,10 @@ export function useSpeedTest() {
       return
     }
     const profile = PROFILES[mode]
-    const model: TestState = { ...emptyTest(mode), status: 'running', startedAt: Date.now() }
+    const model: TestState = {
+      ...emptyTest(mode), status: 'running', startedAt: Date.now(),
+      packetLoss: { status: turn ? 'pending' : 'disabled' },
+    }
     let engine: SpeedTest
     try {
       engine = new SpeedTest({
@@ -164,7 +173,7 @@ export function useSpeedTest() {
         finish(run, 'error', issue)
       }
     }
-    engine.onFinish = results => {
+    engine.onFinish = async results => {
       if (active.current !== run) return
       publish(results)
       const { download, upload, latency, jitter } = run.model.metrics
@@ -173,6 +182,20 @@ export function useSpeedTest() {
       if (fewerMetrics || results.raw.error) {
         finish(run, 'error', run.issue ?? (noMetrics ? 'server' : 'partial'))
         return
+      }
+      if (turn && window.netscope) {
+        clearTimeout(run.timeout)
+        update({ phase: 'packetLoss', packetLoss: { status: 'running' } })
+        const packetLoss = await window.netscope.measurePacketLoss(turn)
+          .catch(() => ({ status: 'relay' } as const))
+        if (active.current !== run) return
+        update({
+          packetLoss,
+          metrics: {
+            ...run.model.metrics,
+            packetLoss: packetLoss.status === 'complete' ? packetLoss.lost / packetLoss.sent * 100 : null,
+          },
+        })
       }
       finish(run, 'complete')
     }
@@ -205,6 +228,9 @@ export function useSpeedTest() {
         active.current = null
         clearTimeout(run.timeout)
         run.engine.pause()
+        if (run.model.packetLoss.status === 'running') {
+          void window.netscope?.cancelPacketLoss().catch(() => {})
+        }
       }
     }
   }, [])

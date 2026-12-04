@@ -1,5 +1,17 @@
-declare const __NETSCOPE_VERSION__: string
+import type { TurnCredentials, TurnRequest, TurnResult } from '../electron/turn-config.mjs'
 
-interface Window {
-  netscope?: { version(): Promise<string> }
+declare global {
+  const __NETSCOPE_VERSION__: string
+
+  interface Window {
+    netscope?: {
+      version(): Promise<string>
+      measurePacketLoss(request: TurnRequest): Promise<TurnResult>
+      cancelPacketLoss(): Promise<void>
+    }
+    netscopeTurn?: {
+      input(): Promise<TurnCredentials | null>
+      result(value: TurnResult): void
+    }
+  }
 }

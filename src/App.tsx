@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { Dialog } from './components/Dialog'
 import { Gauge } from './components/Gauge'
+import { loadTurnSettings, saveTurnSettings, TurnSettings } from './components/TurnSettings'
 import { automaticRange, formatReading, payloadMb, PROFILES, rangeLabel, RANGES, stats } from './measurement'
 import type { MeterRange, Mode, TestError, TestState } from './measurement'
 import { useSpeedTest } from './use-speed-test'
@@ -24,8 +25,8 @@ const ERRORS: Record<TestError, { title: string; action: string }> = {
 const STATUS = {
   ready: 'Standby', running: 'Measuring', complete: 'Complete', error: 'Interrupted', cancelled: 'Cancelled',
 }
-const PHASE = { latency: 'Measuring idle latency', download: 'Measuring download', upload: 'Measuring upload' }
-type DialogKind = 'consent' | 'settings' | 'privacy' | 'details'
+const PHASE = { latency: 'Measuring idle latency', download: 'Measuring download', upload: 'Measuring upload', packetLoss: 'Measuring packet loss' }
+type DialogKind = 'consent' | 'settings' | 'privacy' | 'details' | 'turn'
 type Preferences = { range: MeterRange; animation: boolean }
 
 function preferences(): Preferences {
@@ -68,9 +69,30 @@ function MetricsPanel({ test, showDetails }: { test: TestState; showDetails: () 
   )
 }
 
-function TestDetails({ test }: { test: TestState }) {
-  const { metrics, server, endedAt } = test
+const PACKET_LOSS_STATE = {
+  disabled: 'Packet loss requires an enabled TURN configuration.',
+  pending: 'Packet loss will run after the speed test.',
+  running: 'Checking the credentials endpoint and UDP relay.',
+  credentials: 'Could not retrieve TURN credentials. Check the URL, access token and relay.',
+  relay: 'The UDP relay could not complete the test. Check the relay and UDP access.',
+  timeout: 'The TURN test timed out.',
+  skipped: 'The speed test ended before the TURN test started or completed.',
+  cancelled: 'The TURN test was cancelled.',
+}
+
+function TestDetails({ test, turnEnabled, configureTurn }: {
+  test: TestState; turnEnabled: boolean; configureTurn: () => void
+}) {
+  const { metrics, server, endedAt, packetLoss } = test
   const hasResult = Object.values(metrics).some(value => value !== null)
+  let packetLossMessage: string
+  if (packetLoss.status === 'complete') {
+    packetLossMessage = `${packetLoss.lost} of ${packetLoss.sent} UDP packets did not return.`
+  } else {
+    packetLossMessage = packetLoss.status === 'disabled' && turnEnabled
+      ? 'Packet loss is enabled for the next test.'
+      : PACKET_LOSS_STATE[packetLoss.status]
+  }
   return (
     <>
       <section aria-labelledby="connection-diagnostics">
@@ -81,6 +103,10 @@ function TestDetails({ test }: { test: TestState }) {
           <div><dt>Bufferbloat</dt><dd>{metricWithUnit(metrics.bufferbloat, 'ms')}</dd></div>
           <div><dt>Packet loss</dt><dd>{metricWithUnit(metrics.packetLoss, '%')}</dd></div>
         </dl>
+        <div className="turn-details">
+          <p role="status">{packetLossMessage}</p>
+          <button className="secondary-button details-button" onClick={configureTurn}>TURN settings</button>
+        </div>
         <details className="turn-help">
           <summary>What is TURN?</summary>
           <p>TURN is a relay for real-time traffic. Cloudflare uses an authenticated TURN relay to send and return UDP packets. NetScope displays N/A until packet loss can be measured through a configured relay. Download, upload, latency and jitter tests are available without TURN.</p>
@@ -117,6 +143,7 @@ export function App() {
   const [mode, setMode] = useState<Mode>('quick')
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [prefs, setPrefs] = useState(preferences)
+  const [turn, setTurn] = useState(loadTurnSettings)
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [version, setVersion] = useState(__NETSCOPE_VERSION__)
   const [navigation, setNavigation] = useState<'overview' | 'signals'>('overview')
@@ -141,7 +168,9 @@ export function App() {
   const complete = test.status === 'complete'
   const direction = busy ? (test.phase === 'upload' ? 'upload' : 'download') : pickedDirection
   const aggregate = stats(test.series[direction])
-  const reading = complete ? test.metrics[direction] : aggregate.latest
+  const speedComplete = complete || test.phase === 'packetLoss'
+  const reading = speedComplete ? test.metrics[direction] : aggregate.latest
+  const consentTurn = turn.enabled && window.netscope ? turn : null
   const range = prefs.range === 'auto' ? automaticRange(aggregate.max ?? reading) : prefs.range
   const error = test.error ? ERRORS[test.error] : null
   const animate = prefs.animation && !reducedMotion
@@ -213,7 +242,7 @@ export function App() {
                 </div>
               </div>
               <Gauge reading={reading} range={range} direction={direction} animate={animate}
-                measuring={busy && test.phase !== 'latency'} completed={complete} />
+                measuring={busy && (test.phase === 'download' || test.phase === 'upload')} completed={speedComplete} />
               <div className="gauge-controls">
                 <div className="direction-toggle segmented" aria-label="Meter direction">
                   <button className="cyan" disabled={busy} aria-pressed={direction === 'download'} onClick={() => setDirection('download')}><ArrowDown size={14} /> Download</button>
@@ -224,7 +253,7 @@ export function App() {
               <div className="meter-footer">
                 <div className="run-status" aria-live="polite">
                   <strong>{busy ? PHASE[test.phase] : complete ? 'Measurement complete' : test.status === 'cancelled' ? 'Measurement cancelled' : error ? 'Ready to retry' : 'Ready to measure'}</strong>
-                  <span>{busy ? `Step ${test.step} of ${PROFILES[test.mode].measurements.length}` : complete && test.endedAt !== null ? new Date(test.endedAt).toLocaleString() : 'Cloudflare edge network'}</span>
+                  <span>{busy ? (test.phase === 'packetLoss' ? 'UDP via TURN' : `Step ${test.step} of ${PROFILES[test.mode].measurements.length}`) : complete && test.endedAt !== null ? new Date(test.endedAt).toLocaleString() : 'Cloudflare edge network'}</span>
                 </div>
                 {busy ? (
                   <button className="run-button stop" onClick={cancel}><Square size={15} fill="currentColor" /> Stop test</button>
@@ -243,15 +272,16 @@ export function App() {
           <footer className="workspace-footer">* Maximum configured test payload. Network overhead is additional.</footer>
         </main>
       </div>
-      {dialog === 'details' && <Dialog title="Test details" close={() => setDialog(null)}><TestDetails test={test} /></Dialog>}
+      {dialog === 'details' && <Dialog title="Test details" close={() => setDialog(null)}><TestDetails test={test} turnEnabled={Boolean(consentTurn)} configureTurn={() => setDialog('turn')} /></Dialog>}
       {dialog === 'privacy' && <Dialog title="Privacy and data" close={() => setDialog(null)}><PrivacyDetails /><div className="dialog-actions"><button className="secondary-button" onClick={() => setDialog(null)}>Close</button></div></Dialog>}
       {dialog === 'consent' && (
         <Dialog title={`Start ${PROFILES[mode].label}`} close={() => setDialog(null)}>
           <div className="consent-usage"><Activity size={17} /><strong>Up to {payloadMb(mode)} MB</strong><span>Test payload, plus network overhead</span></div>
           <PrivacyDetails />
+          {consentTurn && <p className="turn-consent"><strong>Packet loss via TURN</strong> NetScope contacts {new URL(consentTurn.endpoint).host} for temporary credentials and sends UDP test packets through {consentTurn.relay || 'the relay returned by that endpoint'} after the speed test.</p>}
           <div className="dialog-actions">
             <button className="secondary-button" autoFocus onClick={() => setDialog(null)}>Cancel</button>
-            <button className="run-button" onClick={() => { setDialog(null); setDirection('download'); start(mode) }}><Play size={15} fill="currentColor" /> Start measurement</button>
+            <button className="run-button" onClick={() => { setDialog(null); setDirection('download'); start(mode, consentTurn) }}><Play size={15} fill="currentColor" /> Start measurement</button>
           </div>
         </Dialog>
       )}
@@ -264,7 +294,19 @@ export function App() {
             </select></label>
             <label><span><strong>Display animation</strong><small>{reducedMotion ? 'System reduced motion is active.' : 'Meter and live graph transitions.'}</small></span><input type="checkbox" checked={prefs.animation} onChange={event => setPrefs({ ...prefs, animation: event.target.checked })} /></label>
           </div>
-          <div className="dialog-actions"><button className="secondary-button" onClick={() => setDialog(null)}>Done</button></div>
+          <div className="dialog-actions">
+            <button className="secondary-button" onClick={() => setDialog('turn')}>TURN settings</button>
+            <button className="secondary-button" onClick={() => setDialog(null)}>Done</button>
+          </div>
+        </Dialog>
+      )}
+      {dialog === 'turn' && (
+        <Dialog title="TURN settings" close={() => setDialog(null)}>
+          <TurnSettings value={turn} close={() => setDialog(null)} save={value => {
+            saveTurnSettings(value)
+            setTurn(value)
+            setDialog(null)
+          }} />
         </Dialog>
       )}
     </div>

@@ -19,8 +19,8 @@
 - Bufferbloat は `max(0, max(DL 負荷時遅延, UL 負荷時遅延) − アイドル遅延)` です。3 種類すべてが取得できた場合に表示します。用途別品質評価は後続 Phase で実装するため、現版はスコアや閾値で分類しません。
 - 帯域の横軸は公式の `measTime` を使います。公式 API がタイムスタンプを返さない遅延チャンネルでは、新規データを受け取ったコールバックの時刻を記録します。同時に通知された点は同じ時刻を持ちます。
 - グラフの座標は実測点に基づき、アニメーションは描画の遷移に使用します。`Sample stats` の最小・最大・平均は各チャンネルの実測点の統計です。帯域のサンプルはリクエスト単位であり、ペイロードサイズとは独立して一件ずつ集計します。
-- Packet Loss は初期版で `N/A` です。後続の設定には運用者が管理する TURN と、短命の資格情報を発行する HTTPS エンドポイントを用意する必要があります。[公式 TURN 設定例](https://github.com/cloudflare/speedtest/tree/main/example/turn-worker)
+- Packet Loss は有効化した場合、速度測定後に認証付き TURN リレー経由で UDP パケット 100 個を送ります。最後の受信から最大 3 秒待ち、未到達数を送信数で割って百分率で表示します。測定できない場合は `N/A` です。エンジン 1.17.0 が最後に計算した送信数・未到達数を結果に反映するため、ビルド時に最終コールバックへ結果受け渡しの補正を適用しています。[TURN の設定手順](turn-ja.md)
 
 ## データの取り扱い
 
-利用者の同意後にのみ測定先へ接続します。Cloudflare には接続元 IP と測定用 HTTP リクエストが届きます。NetScope は `logAimApiUrl` と `logMeasurementApiUrl` を無効化しています。測定後にゼロバイトの補助 GET を一回試み、公開 CORS 応答ヘッダーから IP、拠点、ISP 名または ASN を取得できる場合だけ表示します。提供されるヘッダーはエッジや API によって異なります。履歴の永続化は後続 Phase の対象です。[Cloudflare プライバシーポリシー](https://www.cloudflare.com/privacypolicy/)
+利用者の同意後にのみ測定先へ接続します。Cloudflare には接続元 IP と測定用 HTTP リクエストが届きます。NetScope は `logAimApiUrl` と `logMeasurementApiUrl` を無効化しています。測定後にゼロバイトの補助 GET を一回試み、公開 CORS 応答ヘッダーから IP、拠点、ISP 名または ASN を取得できる場合だけ表示します。提供されるヘッダーはエッジや API によって異なります。TURN を有効にした場合、同意後に設定した HTTPS 発行元に接続し、設定された中継先へ UDP 測定通信を送ります。発行された TURN 資格情報と発行元アクセストークンはアプリのメモリに一時保持します。履歴の永続化は後続 Phase の対象です。[Cloudflare プライバシーポリシー](https://www.cloudflare.com/privacypolicy/)

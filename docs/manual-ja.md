@@ -1,4 +1,4 @@
-# NetScope v0.1.2 日本語操作マニュアル
+# NetScope v0.1.3 日本語操作マニュアル
 
 ## 起動する
 
@@ -26,7 +26,7 @@
 
 ## TURN とパケット損失
 
-TURN は WebRTC などで使われる通信の中継サーバーです。Cloudflare の測定エンジンは認証付き TURN を経由して UDP パケットを往復させ、送ったパケットのうち戻らなかった割合を測ります。パケット損失を有効にするには、運用者が中継サーバーと認証情報の発行元を用意します。NetScope v0.1.2 は TURN の設定画面を搭載していないため、パケット損失は `N/A` と表示します。ダウンロード、アップロード、遅延、ジッターの測定はそのまま使えます。[Cloudflare Speedtest の測定仕様](https://github.com/cloudflare/speedtest#packetloss)
+TURN は WebRTC などで使われる通信の中継サーバーです。`Settings → TURN settings` で有効にすると、速度測定後に UDP パケットを 100 個往復させ、戻らなかった割合を `Test details` に表示します。資格情報発行元の HTTPS URL と、必要に応じて中継先と発行元専用のアクセストークンを入力します。[TURN の設定手順](turn-ja.md)
 
 ## エラーから復旧する
 
@@ -37,6 +37,6 @@ TURN は WebRTC などで使われる通信の中継サーバーです。Cloudfl
 | Measurement API error | 表示される HTTP ステータスを確認します。時間をおいてから `Retry test` を選択します。 |
 | Measurement timed out | 回線の状態を確認し、Quick Test で再試行します。 |
 | Incomplete measurement | 最大サンプルが大きい Full Test を試します。 |
-| Packet loss が N/A | 初期版に TURN 認証情報は付属しません。UDP パケット損失率は利用できません。 |
+| Packet loss が N/A | `Test details` に出る理由を確認し、`TURN settings` で発行 URL、トークン、中継先を確認します。 |
 
 初期版の測定結果は、新しい測定を開始するかアプリを終了すると失われます。
