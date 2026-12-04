@@ -2,8 +2,8 @@ import { CLOUDFLARE_TURN_HOST } from '../electron/turn-config.mjs'
 import type { TurnKeyInfo, TurnRequest } from '../electron/turn-config.mjs'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import {
-  Activity, ArrowDown, ArrowUp, AudioLines, ChevronRight, Cloud, Cpu, Gauge as GaugeIcon, Info,
-  Globe2, LayoutDashboard, Play, Settings2, ShieldCheck, SlidersHorizontal, Square,
+  Activity, ArrowDown, ArrowUp, ChevronRight, Gauge as GaugeIcon, Globe2, Info,
+  Play, ShieldCheck, SlidersHorizontal, Square,
   TriangleAlert, Waves, Wifi, WifiOff,
 } from 'lucide-react'
 import { Dialog } from './components/Dialog'
@@ -30,7 +30,6 @@ const STATUS = {
 }
 const PHASE = { latency: 'Measuring idle latency', download: 'Measuring download', upload: 'Measuring upload', packetLoss: 'Measuring packet loss' }
 type DialogKind = 'consent' | 'settings' | 'privacy' | 'details' | 'turn'
-type Section = 'overview' | 'signals' | 'quality'
 type Preferences = { range: MeterRange; animation: boolean }
 
 function preferences(): Preferences {
@@ -47,10 +46,12 @@ function preferences(): Preferences {
 function MetricCard({ label, value, unit, tone, icon: Icon }: {
   label: string; value: number | null; unit: string; tone: string; icon: typeof ArrowDown
 }) {
+  const reading = formatReading(value)
+  const readingClass = value === null ? 'empty-reading' : reading.length > 6 ? 'long-reading' : undefined
   return (
     <div className={`metric ${tone}`}>
       <span className="metric-label"><Icon size={18} aria-hidden="true" /> {label}</span>
-      <div className="metric-reading"><strong className={value === null ? 'empty-reading' : ''}>{formatReading(value)}</strong>{value !== null && <span>{unit}</span>}</div>
+      <div className="metric-reading"><strong className={readingClass}>{reading}</strong>{value !== null && <span>{unit}</span>}</div>
     </div>
   )
 }
@@ -154,7 +155,6 @@ export function App() {
   const [turnKey, setTurnKey] = useState<TurnKeyInfo | null>(null)
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [version, setVersion] = useState(__NETSCOPE_VERSION__)
-  const [navigation, setNavigation] = useState<Section>('overview')
   const [pickedDirection, setDirection] = useState<'download' | 'upload'>('download')
 
   useEffect(() => {
@@ -191,106 +191,88 @@ export function App() {
   const range = prefs.range === 'auto' ? automaticRange(aggregate.max ?? reading) : prefs.range
   const error = test.error ? ERRORS[test.error] : null
   const animate = prefs.animation && !reducedMotion
-  const goTo = (target: Section) => {
-    setNavigation(target)
-    document.getElementById(target)?.scrollIntoView({ behavior: animate ? 'smooth' : 'instant', block: 'start' })
-  }
 
   return (
     <div className={animate ? 'shell' : 'shell reduce-motion'}>
-      <aside className="sidebar">
-        <div className="brand">
-          <img src={import.meta.env.BASE_URL + 'icon.png'} width="42" height="42" alt="" />
-          <div><strong>NetScope<span>.</span></strong><small>NETWORK ANALYZER</small></div>
-        </div>
-        <div className="side-group">
-          <div className="side-caption">Workspace</div>
-          <nav aria-label="Workspace">
-            <button className={navigation === 'overview' ? 'side-link selected' : 'side-link'} aria-current={navigation === 'overview' ? 'location' : undefined} onClick={() => goTo('overview')}><LayoutDashboard size={17} /> Overview</button>
-            <button className={navigation === 'signals' ? 'side-link selected' : 'side-link'} aria-current={navigation === 'signals' ? 'location' : undefined} onClick={() => goTo('signals')}><AudioLines size={17} /> Live signal</button>
-            <button className={navigation === 'quality' ? 'side-link selected' : 'side-link'} aria-current={navigation === 'quality' ? 'location' : undefined} onClick={() => goTo('quality')}><Activity size={17} /> Network quality</button>
-          </nav>
-        </div>
-        <div className="side-group settings-side">
-          <div className="side-caption">Application</div>
-          <nav aria-label="Application">
-            <button className="side-link" onClick={() => setDialog('settings')}><Settings2 size={17} /> Settings</button>
-            <button className="side-link" onClick={() => setDialog('privacy')}><ShieldCheck size={17} /> Privacy</button>
-          </nav>
-        </div>
-        <div className="side-bottom">
-          <div className="backend"><Cloud size={19} /><div><strong>Cloudflare</strong><small>Measurement engine</small></div></div>
-          <div className="signature"><span>ai_atsushi</span><span>v{version}</span></div>
-        </div>
-      </aside>
-      <div className="workspace">
-        <header className="topbar">
-          <div className="console-label"><Cpu size={16} /><span className="console-name">Measurement console</span><span className="console-short-name">NetScope</span></div>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="brand">
+            <img src={import.meta.env.BASE_URL + 'icon.png'} width="32" height="32" alt="" />
+            <strong>NetScope<span>.</span></strong>
+            <small><span>ai_atsushi · </span>v{version}</small>
+          </div>
           <div className="topbar-right">
             <span className={online ? 'top-status connected' : 'top-status offline'} title="Local network interface status" role="status">
               {online ? <Wifi size={16} /> : <WifiOff size={16} />}{online ? 'Link active' : 'Offline'}
             </span>
             <span className={`top-status session-status ${test.status}`} role="status"><i />{STATUS[test.status]}</span>
-            <button className="icon-button top-settings" aria-label="Display settings" title="Display settings" onClick={() => setDialog('settings')}><SlidersHorizontal size={18} /></button>
+            <button className="icon-button" aria-label="Privacy" title="Privacy" onClick={() => setDialog('privacy')}><ShieldCheck size={17} /></button>
+            <button className="icon-button" aria-label="Display settings" title="Display settings" onClick={() => setDialog('settings')}><SlidersHorizontal size={18} /></button>
           </div>
-        </header>
-        <main className="main-content" id="overview">
-          <div className="page-heading">
-            <div>
-              <h1>Network analyzer</h1>
-              <p>Professional Network Analyzer</p>
-            </div>
-            <div className="mode-group" aria-label="Test mode">
-              {(Object.keys(PROFILES) as Mode[]).map(key => (
-                <button key={key} title={PROFILES[key].description} aria-pressed={mode === key} disabled={busy} onClick={() => setMode(key)}>
-                  {PROFILES[key].label}<small>≤ {payloadMb(key)} MB*</small>
-                </button>
-              ))}
-            </div>
+        </div>
+      </header>
+      <main className="main-content">
+        <div className="page-heading">
+          <div>
+            <h1>Network analyzer</h1>
+            <p>Professional Network Analyzer</p>
           </div>
-          <div className="instrument-grid">
-            <section className="panel meter-panel" aria-labelledby="meter-heading">
-              <div className="panel-heading">
-                <h2 id="meter-heading"><GaugeIcon size={18} /> Speed meter</h2>
-                <div className="range-control">
-                  <select aria-label="Meter range" value={prefs.range} onChange={event => setPrefs({ ...prefs, range: event.target.value === 'auto' ? 'auto' : Number(event.target.value) as MeterRange })}>
-                    <option value="auto">Auto range</option>
-                    {RANGES.map(value => <option key={value} value={value}>{rangeLabel(value)}</option>)}
-                  </select>
-                </div>
+          <div className="mode-group" aria-label="Test mode">
+            {(Object.keys(PROFILES) as Mode[]).map(key => (
+              <button key={key} title={`${PROFILES[key].description} · Up to ${payloadMb(key)} MB plus network overhead`} aria-pressed={mode === key} disabled={busy} onClick={() => setMode(key)}>
+                {PROFILES[key].label}<small>≤ {payloadMb(key)} MB</small>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="instrument-grid">
+          <section className="panel meter-panel" aria-labelledby="meter-heading">
+            <div className="panel-heading">
+              <h2 id="meter-heading"><GaugeIcon size={18} /> Speed meter</h2>
+              <div className="range-control">
+                <select aria-label="Meter range" value={prefs.range} onChange={event => setPrefs({ ...prefs, range: event.target.value === 'auto' ? 'auto' : Number(event.target.value) as MeterRange })}>
+                  <option value="auto">Auto range</option>
+                  {RANGES.map(value => <option key={value} value={value}>{rangeLabel(value)}</option>)}
+                </select>
               </div>
+            </div>
+            <div className="gauge-stage">
               <Gauge reading={reading} range={range} direction={direction} animate={animate}
                 measuring={busy && (test.phase === 'download' || test.phase === 'upload')} completed={speedComplete} />
-              <div className="gauge-controls">
-                <div className="direction-toggle segmented" aria-label="Meter direction">
-                  <button className="cyan" disabled={busy} aria-pressed={direction === 'download'} onClick={() => setDirection('download')}><ArrowDown size={14} /> Download</button>
-                  <button className="violet" disabled={busy} aria-pressed={direction === 'upload'} onClick={() => setDirection('upload')}><ArrowUp size={14} /> Upload</button>
-                </div>
-                <span className="meter-range">{rangeLabel(range)} SCALE</span>
+            </div>
+            <div className="gauge-controls">
+              <div className="direction-toggle segmented" aria-label="Meter direction">
+                <button className="cyan" disabled={busy} aria-pressed={direction === 'download'} onClick={() => setDirection('download')}><ArrowDown size={14} /> Download</button>
+                <button className="violet" disabled={busy} aria-pressed={direction === 'upload'} onClick={() => setDirection('upload')}><ArrowUp size={14} /> Upload</button>
               </div>
-              <div className="meter-footer">
+              <span className="meter-range">{rangeLabel(range)} SCALE</span>
+            </div>
+            <div className="meter-footer">
+              {error ? (
+                <div className="error-notice" role="alert">
+                  <strong><TriangleAlert size={15} />{error.title}{test.httpStatus ? ` (HTTP ${test.httpStatus})` : ''}</strong>
+                  <span>{error.action}</span>
+                </div>
+              ) : (
                 <div className="run-status" aria-live="polite">
-                  <strong>{busy ? PHASE[test.phase] : complete ? 'Measurement complete' : test.status === 'cancelled' ? 'Measurement cancelled' : error ? 'Ready to retry' : 'Ready to measure'}</strong>
-                  <span>{busy ? (test.phase === 'packetLoss' ? 'UDP via TURN' : `Step ${test.step} of ${PROFILES[test.mode].measurements.length}`) : complete && test.endedAt !== null ? new Date(test.endedAt).toLocaleString() : 'Cloudflare edge network'}</span>
+                  <strong>{busy ? PHASE[test.phase] : complete ? 'Measurement complete' : test.status === 'cancelled' ? 'Measurement cancelled' : 'Ready to measure'}</strong>
+                  {!complete && <span>{busy ? (test.phase === 'packetLoss' ? 'UDP via TURN' : `Step ${test.step} of ${PROFILES[test.mode].measurements.length}`) : 'Cloudflare Edge'}</span>}
                 </div>
-                {busy ? (
-                  <button className="run-button stop" onClick={cancel}><Square size={15} fill="currentColor" /> Stop test</button>
-                ) : (
-                  <button className="run-button" onClick={() => setDialog('consent')}><Play size={16} fill="currentColor" /> {error ? 'Retry test' : 'Start test'}</button>
-                )}
-              </div>
-            </section>
-            <MetricsPanel test={test} showDetails={() => setDialog('details')} />
-          </div>
-
-          {error && <div className="error-notice" role="alert"><TriangleAlert size={20} /><div><strong>{error.title}{test.httpStatus ? ` (HTTP ${test.httpStatus})` : ''}</strong><span>{error.action}</span></div></div>}
+              )}
+              {busy ? (
+                <button className="run-button stop" onClick={cancel}><Square size={15} fill="currentColor" /> Stop test</button>
+              ) : (
+                <button className="run-button" onClick={() => setDialog('consent')}><Play size={16} fill="currentColor" /> {error ? 'Retry test' : 'Start test'}</button>
+              )}
+            </div>
+          </section>
           <Suspense fallback={<div className="panel signal-panel signal-loading" role="status">Loading live signal…</div>}>
             <SignalChart test={test} animate={animate} />
           </Suspense>
+          <MetricsPanel test={test} showDetails={() => setDialog('details')} />
           <QualityPanel test={test} />
-          <footer className="workspace-footer">* Maximum configured test payload. Network overhead is additional.</footer>
-        </main>
-      </div>
+        </div>
+      </main>
       {dialog === 'details' && <Dialog title="Test details" close={() => setDialog(null)}><TestDetails test={test} turnEnabled={Boolean(consentTurn)} configureTurn={() => setDialog('turn')} /></Dialog>}
       {dialog === 'privacy' && <Dialog title="Privacy and data" close={() => setDialog(null)}><PrivacyDetails /><div className="dialog-actions"><button className="secondary-button" onClick={() => setDialog(null)}>Close</button></div></Dialog>}
       {dialog === 'consent' && (

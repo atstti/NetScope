@@ -12,10 +12,33 @@ const app = await electron.launch({ args, timeout: 30_000 })
 
 try {
   const page = await app.firstWindow()
+  await page.setViewportSize({ width: 844, height: 640 })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.getByRole('heading', { name: 'Network analyzer', exact: true }).waitFor()
   await page.getByRole('heading', { name: 'Live signal', exact: true }).waitFor()
+  await page.evaluate(() => document.fonts.ready)
+
+  async function assertOneScreen() {
+    const layout = await page.evaluate(() => {
+      const root = document.documentElement
+      const panels = [...document.querySelectorAll('.instrument-grid > section')]
+      return {
+        overflow: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth,
+        visible: panels.filter(panel => {
+          const box = panel.getBoundingClientRect()
+          return box.top >= 0 && box.left >= 0 && box.bottom <= root.clientHeight && box.right <= root.clientWidth
+        }).length,
+      }
+    })
+    assert.deepEqual(layout, { overflow: false, visible: 4 })
+  }
+
+  await assertOneScreen()
+  await page.getByRole('button', { name: 'Display settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Display settings' })
+  await settings.getByRole('button', { name: 'TURN settings', exact: true }).waitFor()
+  await settings.getByRole('button', { name: 'Done', exact: true }).click()
   const quality = page.getByRole('region', { name: 'Network quality', exact: true })
   const gaming = quality.getByRole('button', { name: /^Online Gaming/ })
   assert.equal(await quality.getByRole('button').count(), 9)
@@ -151,11 +174,12 @@ try {
     assert.match(await latency.locator('[role="cell"]').nth(1).textContent(), /^[0-9,.]+$/)
     await page.keyboard.press('Escape')
     const web = quality.getByRole('button', { name: /^Web Browsing/ })
-    assert.match(await web.textContent(), /(?:EXCELLENT|GOOD|FAIR|POOR).*Provisional · 2\/3/)
+    assert.match(await web.textContent(), /(?:EXCELLENT|GOOD|FAIR|POOR).*Provisional/)
     await web.click()
     const webDetails = page.getByRole('dialog', { name: 'Web Browsing' })
     await webDetails.getByText('2 of 3 criteria measured · Provisional rating').waitFor()
     await page.keyboard.press('Escape')
+    await assertOneScreen()
     console.log('Cloudflare live Quick Test passed (core metrics, sample statistics and quality assessment).')
   } else {
     await Promise.race([firstRequest, new Promise((_, reject) => {
@@ -172,6 +196,7 @@ try {
     assert.deepEqual(await page.locator('.metric-reading strong').allTextContents(), ['N/A', 'N/A', 'N/A', 'N/A'])
     assert.match(await gaming.textContent(), /N\/A/)
     await page.getByRole('button', { name: 'Retry test', exact: true }).waitFor()
+    await assertOneScreen()
     console.log('Electron desktop smoke passed (consent, cancel, retry, graph, IPC and settings).')
   }
   assert.deepEqual(errors, [])

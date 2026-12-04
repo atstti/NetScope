@@ -268,7 +268,8 @@ export function SignalChart({ test, animate }: { test: TestState; animate: boole
             )}</li>
           })}
         </ul>
-        <button className="secondary-button details-button" aria-haspopup="dialog" onClick={() => setPopup('stats')}><List size={16} /> Sample stats</button>
+        <button className="secondary-button details-button stats-button" aria-haspopup="dialog" aria-label="Sample stats" title="Sample stats"
+          onClick={() => setPopup('stats')}><List size={16} /><span>Sample stats</span></button>
       </div>
       {popup === 'graph' && <Dialog wide title={`${label} · ${unit}`} close={() => setPopup(null)}>
         <div className="plot-tools">

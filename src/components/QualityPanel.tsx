@@ -37,7 +37,7 @@ export function QualityPanel({ test }: { test: TestState }) {
                 <strong>{label}</strong>
                 <span className="quality-profile-result">
                   <GradeLabel grade={grade} />
-                  {measured > 0 && measured < readings.length && <small>Provisional · {measured}/{readings.length}</small>}
+                  {measured > 0 && measured < readings.length && <small>Provisional</small>}
                 </span>
               </span>
               <ChevronRight size={16} className="quality-arrow" aria-hidden="true" />
@@ -45,7 +45,6 @@ export function QualityPanel({ test }: { test: TestState }) {
           </li>
         ))}
       </ul>
-      <p className="quality-footer">Ratings are estimates. Actual streaming quality also depends on the destination, encoder and network conditions.</p>
       {selected && <Dialog wide title={selected.label} close={() => setSelectedId(null)}>
         <div className="quality-summary">
           <GradeLabel grade={selected.grade} />
@@ -69,6 +68,7 @@ export function QualityPanel({ test }: { test: TestState }) {
           </table>
         </div>
         <p className="quality-method">The weakest measured criterion sets the rating. Values outside the FAIR threshold are POOR. Missing values are shown as N/A and can lower confidence.</p>
+        <p className="quality-method">Ratings are estimates. Actual streaming quality also depends on the destination, encoder and network conditions.</p>
       </Dialog>}
     </section>
   )

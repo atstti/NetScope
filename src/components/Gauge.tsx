@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { ArrowDown, ArrowUp, GaugeIcon } from 'lucide-react'
 import { formatReading } from '../measurement'
 
 const WIDTH = 420
@@ -48,7 +47,7 @@ function drawTrack(context: CanvasRenderingContext2D) {
 }
 
 function drawScale(context: CanvasRenderingContext2D, ratio: number, span: number, palette: Palette) {
-  context.font = '13px "IBM Plex Mono", monospace'
+  context.font = '16px "IBM Plex Mono", monospace'
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   for (let i = 0; i <= TICKS; i += 1) {
@@ -135,8 +134,9 @@ export function Gauge({ reading, range, direction, measuring, animate, completed
   const palette = PALETTES[direction]
   const displayValue = reading === null ? '—' : formatReading(reading)
   const numeralCount = displayValue.replace(/\D/g, '').length
-  const displaySize = `${64 / Math.max(4, numeralCount)}cqi`
-  const DirectionIcon = direction === 'download' ? ArrowDown : ArrowUp
+  const displaySize = `${74 / Math.max(4, numeralCount)}cqi`
+  const outOfRange = reading !== null && reading > range
+  const caption = completed ? '90th percentile' : measuring ? 'Latest measured sample' : 'Waiting for measurement'
 
   useEffect(() => {
     const element = canvas.current
@@ -171,22 +171,15 @@ export function Gauge({ reading, range, direction, measuring, animate, completed
 
   return (
     <div className="gauge" style={{
-      '--meter-color': palette.accent,
       '--gauge-value-size': displaySize,
     } as React.CSSProperties}>
       <canvas ref={canvas} aria-hidden="true" />
-      <div className="gauge-readout">
-        <span className={measuring || reading !== null ? 'readout-tag active' : 'readout-tag'}>
-          {measuring || reading !== null ? <DirectionIcon size={14} /> : <GaugeIcon size={14} />}
-          {direction === 'download' ? 'DOWNLOAD' : 'UPLOAD'}
-        </span>
+      <div className="gauge-readout" title={caption}>
         <div className={reading === null ? 'gauge-value pending' : 'gauge-value'} aria-live="off">
           {displayValue}
         </div>
         <div className="gauge-unit">Mbps</div>
-      </div>
-      <div className="gauge-caption">
-        {reading !== null && reading > range ? 'Out of range' : completed ? '90th percentile' : measuring ? 'Latest measured sample' : 'Waiting for measurement'}
+        {outOfRange && <div className="gauge-limit">Out of range</div>}
       </div>
     </div>
   )
