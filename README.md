@@ -2,7 +2,7 @@
 
 **Professional Network Analyzer** by **ai_atsushi**
 
-Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.1.1 は Phase 1・2 を対象とし、Quick Test、Full Test、円形メーター、実測サンプルの時系列表示、接続情報と診断値を提供します。
+Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.1.2 は Phase 1・2 を対象とし、Quick Test、Full Test、円形メーター、実測サンプルの時系列表示、接続情報と診断値を提供します。
 
 - [日本語操作マニュアル](docs/manual-ja.md)
 - [測定仕様とデータの取り扱い](docs/measurement.md)
