@@ -134,7 +134,7 @@ export function Gauge({ reading, range, direction, measuring, animate, completed
   const palette = PALETTES[direction]
   const displayValue = reading === null ? '—' : formatReading(reading)
   const numeralCount = displayValue.replace(/\D/g, '').length
-  const displaySize = `${74 / Math.max(4, numeralCount)}cqi`
+  const displaySize = `${66 / Math.max(4, numeralCount)}cqi`
   const outOfRange = reading !== null && reading > range
   const caption = completed ? '90th percentile' : measuring ? 'Latest measured sample' : 'Waiting for measurement'
 

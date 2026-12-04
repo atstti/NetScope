@@ -2,7 +2,7 @@
 
 **Professional Network Analyzer** by **ai_atsushi**
 
-Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.2.1 は円形メーター、実測グラフ、主要な測定値、9用途の回線品質評価を1画面にまとめています。Quick Test と Full Test に対応し、Cloudflare Realtime の TURN キーを設定するとパケット損失も測定できます。
+Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.2.2 は円形メーター、実測グラフ、主要な測定値、9用途の回線品質評価を1画面にまとめています。Quick Test と Full Test に対応し、Cloudflare Realtime の TURN キーを設定するとパケット損失も測定できます。
 
 - [日本語操作マニュアル](docs/manual-ja.md)
 - [測定仕様とデータの取り扱い](docs/measurement.md)
