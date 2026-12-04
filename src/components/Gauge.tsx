@@ -30,7 +30,7 @@ function draw(context: CanvasRenderingContext2D, ratio: number, span: number, co
   context.arc(CENTER.x, CENTER.y, RADIUS - 29, START, START + SWEEP)
   context.stroke()
 
-  context.font = '10px "IBM Plex Mono", monospace'
+  context.font = '13px "IBM Plex Mono", monospace'
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   for (let i = 0; i <= TICKS; i += 1) {
@@ -48,7 +48,7 @@ function draw(context: CanvasRenderingContext2D, ratio: number, span: number, co
     if (major) {
       const label = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
         .format(span * part)
-      context.fillStyle = '#a4b1c4'
+      context.fillStyle = '#b9c6d9'
       context.fillText(label, ...point(RADIUS - 42, part))
     }
   }

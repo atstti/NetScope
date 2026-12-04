@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import {
-  Activity, ArrowDown, ArrowUp, AudioLines, CircleHelp, Cloud, Cpu, Gauge as GaugeIcon,
-  Globe2, LayoutDashboard, Play, Radio, Settings2, ShieldCheck, SlidersHorizontal, Square,
+  Activity, ArrowDown, ArrowUp, AudioLines, ChevronRight, Cloud, Cpu, Gauge as GaugeIcon, Info,
+  Globe2, LayoutDashboard, Play, Settings2, ShieldCheck, SlidersHorizontal, Square,
   TriangleAlert, Waves, Wifi, WifiOff,
 } from 'lucide-react'
 import { Dialog } from './components/Dialog'
@@ -25,7 +25,7 @@ const STATUS = {
   ready: 'Standby', running: 'Measuring', complete: 'Complete', error: 'Interrupted', cancelled: 'Cancelled',
 }
 const PHASE = { latency: 'Measuring idle latency', download: 'Measuring download', upload: 'Measuring upload' }
-type DialogKind = 'consent' | 'settings' | 'privacy'
+type DialogKind = 'consent' | 'settings' | 'privacy' | 'details'
 type Preferences = { range: MeterRange; animation: boolean }
 
 function preferences(): Preferences {
@@ -44,19 +44,19 @@ function MetricCard({ label, value, unit, tone, icon: Icon }: {
 }) {
   return (
     <div className={`metric ${tone}`}>
-      <span className="metric-label"><Icon size={15} aria-hidden="true" /> {label}</span>
-      <div className="metric-reading"><strong className={value === null ? 'empty-reading' : ''}>{formatReading(value)}</strong><span>{unit}</span></div>
+      <span className="metric-label"><Icon size={18} aria-hidden="true" /> {label}</span>
+      <div className="metric-reading"><strong className={value === null ? 'empty-reading' : ''}>{formatReading(value)}</strong>{value !== null && <span>{unit}</span>}</div>
     </div>
   )
 }
 
-function MetricsPanel({ test }: { test: TestState }) {
+function MetricsPanel({ test, showDetails }: { test: TestState; showDetails: () => void }) {
   const { metrics } = test
   return (
     <section className="panel metrics-panel" aria-labelledby="metrics-heading">
       <div className="panel-heading">
         <h2 id="metrics-heading"><Activity size={17} /> Network metrics</h2>
-        <span className="panel-note">CLOUDFLARE EDGE</span>
+        <button className="secondary-button details-button" aria-haspopup="dialog" onClick={showDetails}><Info size={16} /> Test details <ChevronRight size={16} /></button>
       </div>
       <div className="metrics-grid">
         <MetricCard label="Download" value={metrics.download} unit="Mbps" tone="cyan" icon={ArrowDown} />
@@ -64,14 +64,38 @@ function MetricsPanel({ test }: { test: TestState }) {
         <MetricCard label="Idle latency" value={metrics.latency} unit="ms" tone="green" icon={Activity} />
         <MetricCard label="Jitter" value={metrics.jitter} unit="ms" tone="amber" icon={Waves} />
       </div>
-      <div className="detail-heading">Connection diagnostics</div>
-      <dl className="diagnostics">
-        <div><dt>Download loaded latency</dt><dd>{metricWithUnit(metrics.downLoadedLatency, 'ms')}</dd></div>
-        <div><dt>Upload loaded latency</dt><dd>{metricWithUnit(metrics.upLoadedLatency, 'ms')}</dd></div>
-        <div><dt>Bufferbloat</dt><dd>{metricWithUnit(metrics.bufferbloat, 'ms')}</dd></div>
-        <div><dt>Packet loss <span title="A configured TURN relay is required" aria-label="A configured TURN relay is required"><CircleHelp size={13} /></span></dt><dd>{metricWithUnit(metrics.packetLoss, '%')}</dd></div>
-      </dl>
     </section>
+  )
+}
+
+function TestDetails({ test }: { test: TestState }) {
+  const { metrics, server, endedAt } = test
+  const hasResult = Object.values(metrics).some(value => value !== null)
+  return (
+    <>
+      <section aria-labelledby="connection-diagnostics">
+        <h3 className="detail-heading" id="connection-diagnostics">Connection diagnostics</h3>
+        <dl className="diagnostics">
+          <div><dt>Download loaded latency</dt><dd>{metricWithUnit(metrics.downLoadedLatency, 'ms')}</dd></div>
+          <div><dt>Upload loaded latency</dt><dd>{metricWithUnit(metrics.upLoadedLatency, 'ms')}</dd></div>
+          <div><dt>Bufferbloat</dt><dd>{metricWithUnit(metrics.bufferbloat, 'ms')}</dd></div>
+          <div><dt>Packet loss</dt><dd>{metricWithUnit(metrics.packetLoss, '%')}</dd></div>
+        </dl>
+        <details className="turn-help">
+          <summary>What is TURN?</summary>
+          <p>TURN is a relay for real-time traffic. Cloudflare uses an authenticated TURN relay to send and return UDP packets. NetScope displays N/A until packet loss can be measured through a configured relay. Download, upload, latency and jitter tests are available without TURN.</p>
+        </details>
+      </section>
+      <section aria-labelledby="session-information">
+        <h3 className="detail-heading" id="session-information">Session information</h3>
+        <dl className="diagnostics">
+          <div><dt>Edge location</dt><dd>{server?.colo ?? 'N/A'}</dd></div>
+          <div><dt>Public IP</dt><dd>{server?.ip ?? 'N/A'}</dd></div>
+          <div><dt>ISP / ASN</dt><dd>{server?.network ?? 'N/A'}</dd></div>
+          <div><dt>Measured at</dt><dd>{hasResult && endedAt !== null ? new Date(endedAt).toLocaleString() : 'N/A'}</dd></div>
+        </dl>
+      </section>
+    </>
   )
 }
 
@@ -120,7 +144,6 @@ export function App() {
   const reading = complete ? test.metrics[direction] : aggregate.latest
   const range = prefs.range === 'auto' ? automaticRange(aggregate.max ?? reading) : prefs.range
   const error = test.error ? ERRORS[test.error] : null
-  const hasResult = test.endedAt !== null && (complete || Object.values(test.metrics).some(value => value !== null))
   const animate = prefs.animation && !reducedMotion
   const goTo = (target: 'overview' | 'signals') => {
     setNavigation(target)
@@ -155,7 +178,7 @@ export function App() {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <div className="console-label"><Cpu size={16} /> Measurement console</div>
+          <div className="console-label"><Cpu size={16} /><span className="console-name">Measurement console</span><span className="console-short-name">NetScope</span></div>
           <div className="topbar-right">
             <span className={online ? 'top-status connected' : 'top-status offline'} title="Local network interface status" role="status">
               {online ? <Wifi size={16} /> : <WifiOff size={16} />}{online ? 'Link active' : 'Offline'}
@@ -210,22 +233,17 @@ export function App() {
                 )}
               </div>
             </section>
-            <MetricsPanel test={test} />
+            <MetricsPanel test={test} showDetails={() => setDialog('details')} />
           </div>
 
           {error && <div className="error-notice" role="alert"><TriangleAlert size={20} /><div><strong>{error.title}{test.httpStatus ? ` (HTTP ${test.httpStatus})` : ''}</strong><span>{error.action}</span></div></div>}
           <Suspense fallback={<div className="panel signal-panel signal-loading" role="status">Loading live signal…</div>}>
-            <SignalChart test={test} />
+            <SignalChart test={test} animate={animate} />
           </Suspense>
-          <section className="panel session-panel" aria-label="Session information">
-            <div><span>Edge location</span><strong>{test.server?.colo ?? 'N/A'}</strong></div>
-            <div><span>Public IP</span><strong>{test.server?.ip ?? 'N/A'}</strong></div>
-            <div><span>ISP / ASN</span><strong>{test.server?.network ?? 'N/A'}</strong></div>
-            <div><span>Measured at</span><strong>{hasResult && test.endedAt !== null ? new Date(test.endedAt).toLocaleString() : 'N/A'}</strong></div>
-          </section>
-          <footer className="workspace-footer"><span>* Maximum configured test payload. Network overhead is additional.</span><span><Radio size={13} /> Live samples</span></footer>
+          <footer className="workspace-footer">* Maximum configured test payload. Network overhead is additional.</footer>
         </main>
       </div>
+      {dialog === 'details' && <Dialog title="Test details" close={() => setDialog(null)}><TestDetails test={test} /></Dialog>}
       {dialog === 'privacy' && <Dialog title="Privacy and data" close={() => setDialog(null)}><PrivacyDetails /><div className="dialog-actions"><button className="secondary-button" onClick={() => setDialog(null)}>Close</button></div></Dialog>}
       {dialog === 'consent' && (
         <Dialog title={`Start ${PROFILES[mode].label}`} close={() => setDialog(null)}>
@@ -244,7 +262,7 @@ export function App() {
               <option value="auto">Auto range</option>
               {RANGES.map(value => <option key={value} value={value}>{rangeLabel(value)}</option>)}
             </select></label>
-            <label><span><strong>Meter animation</strong><small>{reducedMotion ? 'System reduced motion is active.' : 'Smooth transitions between samples.'}</small></span><input type="checkbox" checked={prefs.animation} onChange={event => setPrefs({ ...prefs, animation: event.target.checked })} /></label>
+            <label><span><strong>Display animation</strong><small>{reducedMotion ? 'System reduced motion is active.' : 'Meter and live graph transitions.'}</small></span><input type="checkbox" checked={prefs.animation} onChange={event => setPrefs({ ...prefs, animation: event.target.checked })} /></label>
           </div>
           <div className="dialog-actions"><button className="secondary-button" onClick={() => setDialog(null)}>Done</button></div>
         </Dialog>

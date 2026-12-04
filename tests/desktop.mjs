@@ -32,6 +32,20 @@ try {
   }), { sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true })
 
   await page.getByText('No samples yet', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Test details', exact: true }).click()
+  const details = page.getByRole('dialog', { name: 'Test details' })
+  await details.getByText('Public IP', { exact: true }).waitFor()
+  await details.getByText('Packet loss', { exact: true }).waitFor()
+  await details.getByText('What is TURN?', { exact: true }).click()
+  await details.getByText(/TURN is a relay for real-time traffic/).waitFor()
+  await page.keyboard.press('Escape')
+  await details.waitFor({ state: 'hidden' })
+
+  await page.getByRole('button', { name: 'Sample stats', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Throughput sample statistics' }).getByRole('columnheader', { name: 'Max', exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+
   await page.getByRole('button', { name: 'Expand graph' }).click()
   await page.getByRole('dialog', { name: 'Throughput · Mbps' }).waitFor()
   await page.keyboard.press('Escape')
@@ -81,7 +95,9 @@ try {
     assert.ok(requests.includes('/__down') && requests.includes('/__up'))
     assert.ok(requests.every(path => path === '/__down' || path === '/__up'))
     await page.getByRole('button', { name: 'Latency', exact: true }).click()
-    await page.getByRole('table', { name: 'Latency sample statistics' }).waitFor()
+    await page.getByRole('button', { name: 'Sample stats', exact: true }).click()
+    const latency = page.getByRole('table', { name: 'Latency sample statistics' }).getByRole('row', { name: /Idle latency/ })
+    assert.match(await latency.locator('[role="cell"]').nth(1).textContent(), /^[0-9,.]+$/)
     console.log('Cloudflare live Quick Test passed (all four core metrics).')
   } else {
     await Promise.race([firstRequest, new Promise((_, reject) => {
