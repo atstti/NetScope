@@ -9,6 +9,10 @@ Cloudflare Edge への通信を計測する Electron デスクトップアプリ
 - [依存関係とライセンス](docs/dependencies.md)
 - [TURN 設定と Cloudflare Worker の導入](docs/turn-ja.md)
 
+## ダウンロード
+
+GitHub Releases の **Assets** から機種に合うファイルを1つ選べます。Apple Silicon（Mシリーズ）は `mac-arm64.dmg`、Intel Mac は `mac-x64.dmg` を選んでください。Windows 11 x64 にはインストーラーとポータブル版があります。[ダウンロードページ](https://github.com/atstti/NetScope/releases/latest)
+
 ## 起動
 
 Node.js 24、npm、GUI を使えるデスクトップ環境が必要です。Cloudflare への HTTPS 通信は測定を承認した時点で始まります。
@@ -28,7 +32,7 @@ npm start
 | macOS 13 Ventura 以降、Apple Silicon / Intel | アーキテクチャ別 DMG | `npm run dist:mac` |
 | Windows 11 x64 | NSIS インストーラーとポータブル EXE | `npm run dist:win` |
 
-成果物は `release/` に生成されます。Apple の DMG 作成ツールが必要なため、DMG は macOS でビルドします。GitHub Actions の [Desktop build](.github/workflows/desktop-build.yml) は`main` への push、`v*` タグ、手動実行に対応し、ビルドに成功したファイルを実行画面の Artifacts に保存します。配布用の署名・公証には管理者が用意する証明書や認証情報が必要です。macOS 13 は Electron の対応範囲ですが、Ventura 実機の検証結果は含まれていません。
+成果物は `release/` に生成されます。Apple の DMG 作成ツールが必要なため、DMG は macOS でビルドします。GitHub Actions の [Desktop build](.github/workflows/desktop-build.yml) は `main` への push、`v*` タグ、手動実行に対応します。`v*` タグではビルドとテストが成功すると、各インストーラーを個別ファイルとして GitHub Releases に公開します。配布用の署名・公証には管理者が用意する証明書や認証情報が必要です。macOS 13 は Electron の対応範囲ですが、Ventura 実機の検証結果は含まれていません。
 
 ## テスト
 
