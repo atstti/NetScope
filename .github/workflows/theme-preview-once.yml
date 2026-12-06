@@ -1,0 +1,75 @@
+name: Prepare NetScope 0.2.3 theme preview
+
+on:
+  push:
+    branches: [preview/display-theme-0.2.3]
+    paths: ['.github/workflows/theme-preview-once.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 835cd3f2d4acf955df643b0de31bae5a0cac1b2f
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - name: Wait for the validated Desktop build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESKTOP_RUN_ID: '47668865924'
+        run: |
+          set -euo pipefail
+          gh run watch "$DESKTOP_RUN_ID" --repo "$GITHUB_REPOSITORY" --interval 15 --exit-status
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN_ID" |
+            jq -e --arg sha "$(git rev-parse HEAD)" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_repository.full_name == $repo
+              and .path == ".github/workflows/desktop-build.yml" and .conclusion == "success"
+            '
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47668865924'
+          pattern: NetScope-*
+          path: release
+          merge-multiple: true
+      - name: Attach the verified installer to a private release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DESKTOP_RUN_ID: 47668865924
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          tag="mac-preview-$version-$GITHUB_RUN_ID"
+          title="NetScope $version Apple Silicon 試用版"
+          asset="NetScope-$version-mac-arm64-preview.dmg"
+          mv "release/NetScope-$version-mac-arm64.dmg" "release/$asset"
+          digest=$(shasum -a 256 "release/$asset" | cut -d' ' -f 1)
+          assets=("release/$asset#Apple Silicon 試用版 DMG")
+          notes=$(mktemp)
+          trap 'rm -f "$notes"' EXIT
+          if [[ -n "$DESKTOP_RUN_ID" ]]; then
+            tag="desktop-preview-$version-$GITHUB_RUN_ID"
+            title="NetScope $version デスクトップ試用版"
+            windows="release/NetScope-$version-win-x64.exe"
+            portable="release/NetScope-$version-windows-x64-portable.exe"
+            test -s "$windows"
+            test -s "$portable"
+            assets+=("$windows#Windows 11 x64 インストーラー" "$portable#Windows 11 x64 ポータブル版")
+            printf '%s\n\n' 'Apple Silicon Mac と Windows 11 x64 向けの試用版です。Assets から機種に合うファイルを1つ選べます。' > "$notes"
+          fi
+          cat >> "$notes" <<'NOTES'
+          Apple Silicon 用 DMG の整合性、アプリのアドホック署名、アプリの起動を macOS で検証しています。DMG は Apple の公証前のビルドです。
+
+          初回に開発元を確認できない旨の警告が出た場合、入手元とファイルを確認したうえで、システム設定の「プライバシーとセキュリティ」から「このまま開く」が表示されるか確認できます。[Apple の案内](https://support.apple.com/ja-jp/102445)
+          NOTES
+          printf '\nApple Silicon DMG の SHA-256: `%s`\n' "$digest" >> "$notes"
+          gh release create "$tag" --target "$(git rev-parse HEAD)" --draft --prerelease \
+            --title "$title" --notes-file "$notes" "${assets[@]}"
