@@ -13,13 +13,13 @@ import { Dialog } from './Dialog'
 
 use([CanvasRenderer, DataZoomInsideComponent, DataZoomSliderComponent, EffectScatterChart, LineChart, GridComponent, TooltipComponent])
 
-const CHANNELS: Record<Channel, { name: string; color: string }> = {
-  download: { name: 'Download', color: '#42d8fb' },
-  upload: { name: 'Upload', color: '#b196ff' },
-  latency: { name: 'Idle latency', color: '#64dfb3' },
-  jitter: { name: 'Jitter', color: '#f3bd77' },
-  downLoadedLatency: { name: 'Download loaded', color: '#42d8fb' },
-  upLoadedLatency: { name: 'Upload loaded', color: '#b196ff' },
+const CHANNELS: Record<Channel, { name: string; tone: 'cyan' | 'violet' | 'green' | 'amber' }> = {
+  download: { name: 'Download', tone: 'cyan' },
+  upload: { name: 'Upload', tone: 'violet' },
+  latency: { name: 'Idle latency', tone: 'green' },
+  jitter: { name: 'Jitter', tone: 'amber' },
+  downLoadedLatency: { name: 'Download loaded', tone: 'cyan' },
+  upLoadedLatency: { name: 'Upload loaded', tone: 'violet' },
 }
 
 const VIEWS: Record<'throughput' | 'latency' | 'jitter' | 'loadedLatency', {
@@ -50,7 +50,7 @@ type View = keyof typeof VIEWS
 type ChartOptions = ComposeOption<LineSeriesOption | EffectScatterSeriesOption | DataZoomComponentOption | GridComponentOption | TooltipComponentOption>
 
 function traceLatestSegment(
-  chart: ECharts, channel: Channel, previous: number[], current: number[], color: string,
+  chart: ECharts, channel: Channel, previous: number[], current: number[], color: string, highlight: string,
 ) {
   const [x1, y1] = chart.convertToPixel({ seriesId: channel }, previous)
   const [x2, y2] = chart.convertToPixel({ seriesId: channel }, current)
@@ -59,7 +59,7 @@ function traceLatestSegment(
   const segment = new graphic.Line({
     silent: true, z: 6,
     shape: { x1, y1, x2: x1, y2: y1 },
-    style: { stroke: '#edfaff', lineWidth: 4.5, lineCap: 'round', opacity: 0.95, shadowColor: color, shadowBlur: 14 },
+    style: { stroke: highlight, lineWidth: 4.5, lineCap: 'round', opacity: 0.95, shadowColor: color, shadowBlur: 14 },
   })
   const remove = () => { surface.remove(segment) }
   surface.add(segment)
@@ -73,8 +73,8 @@ function traceLatestSegment(
   }
 }
 
-function Plot({ test, view, animate, focusedChannel, expanded = false }: {
-  test: TestState; view: View; animate: boolean; focusedChannel?: Channel; expanded?: boolean
+function Plot({ test, view, animate, light, focusedChannel, expanded = false }: {
+  test: TestState; view: View; animate: boolean; light: boolean; focusedChannel?: Channel; expanded?: boolean
 }) {
   const node = useRef<HTMLDivElement>(null)
   const chart = useRef<ECharts>(null)
@@ -105,6 +105,10 @@ function Plot({ test, view, animate, focusedChannel, expanded = false }: {
 
   useEffect(() => {
     if (!chart.current) return
+    const styles = getComputedStyle(chart.current.getDom())
+    const tone = (variable: string) => styles.getPropertyValue(`--${variable}`).trim()
+    const gridLine = tone('border')
+    const axisLine = tone('border-strong')
     const { unit, guide } = config
     const channels = focusedChannel ? [focusedChannel] : config.channels
     const start = test.startedAt ?? 0
@@ -113,12 +117,13 @@ function Plot({ test, view, animate, focusedChannel, expanded = false }: {
     const timeSpan = Math.max(5, Math.ceil((elapsed + 0.25) / 5) * 5)
     const active = test.status === 'running' ? config.live[test.phase] : undefined
     const live = active && channels.includes(active) ? active : undefined
-    const color = live ? CHANNELS[live].color : undefined
+    const color = live ? tone(CHANNELS[live].tone) : undefined
     const liveSamples = live ? test.series[live] : undefined
     const current = liveSamples?.at(-1)
     const previous = liveSamples?.at(-2)
     const series: (LineSeriesOption | EffectScatterSeriesOption)[] = channels.map(channel => {
-      const { name, color } = CHANNELS[channel]
+      const { name, tone: channelTone } = CHANNELS[channel]
+      const color = tone(channelTone)
       return {
         id: channel, type: 'line', name,
         data: test.series[channel].map((sample, index) => ({ id: `${sample.at}-${index}`, value: timedPoint(sample) })),
@@ -143,7 +148,7 @@ function Plot({ test, view, animate, focusedChannel, expanded = false }: {
         itemStyle: { color },
       })
     }
-    const axisText = { color: '#a8bad0', fontFamily: 'IBM Plex Mono', fontSize: 13 }
+    const axisText = { color: tone('muted'), fontFamily: 'IBM Plex Mono', fontSize: 13 }
     const options: ChartOptions = {
       animation: animate,
       animationDuration: 360,
@@ -155,15 +160,15 @@ function Plot({ test, view, animate, focusedChannel, expanded = false }: {
           const reading = Array.isArray(value) ? value[1] : value
           return typeof reading === 'number' ? `${formatReading(reading)} ${unit}` : 'N/A'
         },
-        axisPointer: { type: 'line', snap: true, lineStyle: { color: '#8298b3', type: 'dashed' } },
-        backgroundColor: '#101b2b', borderColor: '#39516d', textStyle: { color: '#e7edf6', fontSize: 14 },
+        axisPointer: { type: 'line', snap: true, lineStyle: { color: tone('icon'), type: 'dashed' } },
+        backgroundColor: tone('raised'), borderColor: axisLine, textStyle: { color: tone('text'), fontSize: 14 },
       },
       xAxis: {
         type: 'value', min: 0, max: timeSpan, splitNumber: 5, minInterval: 0.01,
         axisLabel: { ...axisText, formatter: value => `${Number(value.toFixed(2))}s`, hideOverlap: true },
-        axisPointer: { label: { formatter: ({ value }) => `${formatReading(Number(value), 3)} s` } },
-        splitLine: { show: true, lineStyle: { color: '#223347' } },
-        axisLine: { show: true, lineStyle: { color: '#3b506a' } },
+        axisPointer: { label: { color: tone('text'), backgroundColor: tone('raised'), formatter: ({ value }) => `${formatReading(Number(value), 3)} s` } },
+        splitLine: { show: true, lineStyle: { color: gridLine } },
+        axisLine: { show: true, lineStyle: { color: axisLine } },
         axisTick: { show: false },
       },
       yAxis: {
@@ -171,16 +176,16 @@ function Plot({ test, view, animate, focusedChannel, expanded = false }: {
         interval: visible ? undefined : guide / 4, minInterval: 0.1, name: unit, nameGap: 8,
         nameTextStyle: axisText,
         axisLabel: { ...axisText, hideOverlap: true },
-        splitLine: { lineStyle: { color: '#223347' } },
+        splitLine: { lineStyle: { color: gridLine } },
       },
       dataZoom: expanded ? [
         { id: 'time-inside', type: 'inside', xAxisIndex: 0, filterMode: 'none', minValueSpan: 0.25 },
         {
           id: 'time-slider', type: 'slider', xAxisIndex: 0, filterMode: 'none', minValueSpan: 0.25,
           bottom: 9, height: 20, left: 64, right: 22, show: visible, showDataShadow: false,
-          backgroundColor: '#0e1826', borderColor: '#354c65', fillerColor: '#23465d',
-          handleStyle: { color: '#8bcfe5', borderColor: '#a6dfef' },
-          moveHandleStyle: { color: '#52748f' }, textStyle: axisText,
+          backgroundColor: tone('inset'), borderColor: axisLine, fillerColor: tone('accent-fill'),
+          handleStyle: { color: tone('accent-muted'), borderColor: tone('cyan') },
+          moveHandleStyle: { color: tone('icon') }, textStyle: axisText,
           labelFormatter: value => `${formatReading(value, 2)} s`,
         },
       ] : [],
@@ -193,15 +198,15 @@ function Plot({ test, view, animate, focusedChannel, expanded = false }: {
       trace.current = null
       return
     }
-    const key = `${start}:${live}:${current.at}:${liveSamples?.length}`
+    const key = `${start}:${live}:${current.at}:${liveSamples?.length}:${light}`
     if (trace.current?.key !== key) {
       trace.current?.remove()
       trace.current = {
         key,
-        remove: traceLatestSegment(chart.current, live, timedPoint(previous), timedPoint(current), color),
+        remove: traceLatestSegment(chart.current, live, timedPoint(previous), timedPoint(current), color, tone('trace-highlight')),
       }
     }
-  }, [test, config, visible, animate, expanded, focusedChannel])
+  }, [test, config, visible, animate, expanded, focusedChannel, light])
 
   return (
     <div className={expanded ? 'plot expanded' : 'plot'}>
@@ -212,8 +217,8 @@ function Plot({ test, view, animate, focusedChannel, expanded = false }: {
 }
 
 function ChannelName({ channel }: { channel: Channel }) {
-  const { name, color } = CHANNELS[channel]
-  return <span className="legend"><i style={{ background: color }} />{name}</span>
+  const { name, tone } = CHANNELS[channel]
+  return <span className="legend"><i style={{ background: `var(--${tone})` }} />{name}</span>
 }
 
 function SampleStats({ test, view }: { test: TestState; view: View }) {
@@ -232,7 +237,7 @@ function SampleStats({ test, view }: { test: TestState; view: View }) {
   )
 }
 
-export function SignalChart({ test, animate }: { test: TestState; animate: boolean }) {
+export function SignalChart({ test, animate, light }: { test: TestState; animate: boolean; light: boolean }) {
   const [view, setView] = useState<View>('throughput')
   const [popup, setPopup] = useState<'graph' | 'stats' | null>(null)
   const [focus, setFocus] = useState<Partial<Record<View, Channel>>>({})
@@ -253,7 +258,7 @@ export function SignalChart({ test, animate }: { test: TestState; animate: boole
           <button className="icon-button expand-button" aria-haspopup="dialog" onClick={() => setPopup('graph')} aria-label="Expand graph" title="Expand graph"><Expand size={17} /></button>
         </div>
       </div>
-      <Plot key={view} test={test} view={view} animate={animate} focusedChannel={focusedChannel} />
+      <Plot key={view} test={test} view={view} animate={animate} light={light} focusedChannel={focusedChannel} />
       <div className="signal-footer">
         <ul className="signal-readings" aria-label="Latest signal samples">
           {channels.map(channel => {
@@ -277,7 +282,7 @@ export function SignalChart({ test, animate }: { test: TestState; animate: boole
           <button type="button" className="secondary-button details-button" disabled={!hasVisibleSamples}
             onClick={() => setZoomReset(zoomReset + 1)}><RotateCcw size={14} /> Reset zoom</button>
         </div>
-        <Plot key={`${test.startedAt}-${zoomReset}`} expanded test={test} view={view} animate={animate} focusedChannel={focusedChannel} />
+        <Plot key={`${test.startedAt}-${zoomReset}`} expanded test={test} view={view} animate={animate} light={light} focusedChannel={focusedChannel} />
         <p className="plot-stats-caption">Full-run sample statistics</p>
         <SampleStats test={test} view={view} />
       </Dialog>}

@@ -1,6 +1,6 @@
 import { CLOUDFLARE_TURN_HOST } from '../electron/turn-config.mjs'
 import type { TurnKeyInfo, TurnRequest } from '../electron/turn-config.mjs'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import {
   Activity, ArrowDown, ArrowUp, ChevronRight, Gauge as GaugeIcon, Globe2, Info,
   Play, ShieldCheck, SlidersHorizontal, Square,
@@ -30,17 +30,31 @@ const STATUS = {
 }
 const PHASE = { latency: 'Measuring idle latency', download: 'Measuring download', upload: 'Measuring upload', packetLoss: 'Measuring packet loss' }
 type DialogKind = 'consent' | 'settings' | 'privacy' | 'details' | 'turn'
-type Preferences = { range: MeterRange; animation: boolean }
+type Theme = 'dark' | 'light' | 'system'
+type Preferences = { range: MeterRange; animation: boolean; theme: Theme }
 
 function preferences(): Preferences {
-  const defaults: Preferences = { range: 'auto', animation: true }
+  const defaults: Preferences = { range: 'auto', animation: true, theme: 'dark' }
   try {
     const value = JSON.parse(localStorage.getItem('netscope.display') ?? '{}')
     const exists = RANGES.some(range => range === value?.range)
-    return { range: exists ? value.range : 'auto', animation: value?.animation !== false }
+    const theme = value?.theme === 'light' || value?.theme === 'system' ? value.theme : defaults.theme
+    return { range: exists ? value.range : defaults.range, animation: value?.animation !== false, theme }
   } catch {
     return defaults
   }
+}
+
+function useMediaMatch(query: string) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches)
+  useEffect(() => {
+    const media = matchMedia(query)
+    const update = () => setMatches(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [query])
+  return matches
 }
 
 function MetricCard({ label, value, unit, tone, icon: Icon }: {
@@ -153,18 +167,19 @@ export function App() {
   const [prefs, setPrefs] = useState(preferences)
   const [turn, setTurn] = useState(loadTurnSettings)
   const [turnKey, setTurnKey] = useState<TurnKeyInfo | null>(null)
-  const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const reducedMotion = useMediaMatch('(prefers-reduced-motion: reduce)')
+  const systemLight = useMediaMatch('(prefers-color-scheme: light)')
+  const light = prefs.theme === 'light' || (prefs.theme === 'system' && systemLight)
   const [version, setVersion] = useState(__NETSCOPE_VERSION__)
   const [pickedDirection, setDirection] = useState<'download' | 'upload'>('download')
 
   useEffect(() => {
     void window.netscope?.version().then(setVersion).catch(() => {})
     void window.netscope?.turnKeyStatus().then(setTurnKey).catch(() => {})
-    const media = matchMedia('(prefers-reduced-motion: reduce)')
-    const change = () => setReducedMotion(media.matches)
-    media.addEventListener('change', change)
-    return () => media.removeEventListener('change', change)
   }, [])
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = light ? 'light' : 'dark'
+  }, [light])
   useEffect(() => {
     try {
       localStorage.setItem('netscope.display', JSON.stringify(prefs))
@@ -237,7 +252,7 @@ export function App() {
               </div>
             </div>
             <div className="gauge-stage">
-              <Gauge reading={reading} range={range} direction={direction} animate={animate}
+              <Gauge reading={reading} range={range} direction={direction} animate={animate} light={light}
                 measuring={busy && (test.phase === 'download' || test.phase === 'upload')} completed={speedComplete} />
             </div>
             <div className="gauge-controls">
@@ -267,7 +282,7 @@ export function App() {
             </div>
           </section>
           <Suspense fallback={<div className="panel signal-panel signal-loading" role="status">Loading live signal…</div>}>
-            <SignalChart test={test} animate={animate} />
+            <SignalChart test={test} animate={animate} light={light} />
           </Suspense>
           <MetricsPanel test={test} showDetails={() => setDialog('details')} />
           <QualityPanel test={test} />
@@ -289,6 +304,11 @@ export function App() {
       {dialog === 'settings' && (
         <Dialog title="Display settings" close={() => setDialog(null)}>
           <div className="settings-form">
+            <label><strong>Theme</strong><select aria-label="Theme" value={prefs.theme} onChange={event => setPrefs({ ...prefs, theme: event.target.value as Theme })}>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+              <option value="system">System</option>
+            </select></label>
             <label><span><strong>Meter range</strong><small>Auto range follows measured sample speeds.</small></span><select value={prefs.range} onChange={event => setPrefs({ ...prefs, range: event.target.value === 'auto' ? 'auto' : Number(event.target.value) as MeterRange })}>
               <option value="auto">Auto range</option>
               {RANGES.map(value => <option key={value} value={value}>{rangeLabel(value)}</option>)}

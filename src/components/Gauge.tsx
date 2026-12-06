@@ -11,10 +11,30 @@ const TRACK_RADIUS = 155
 const SCALE_LABEL = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
 const PALETTES = {
-  download: { accent: '#42d8fb', start: '#1185b7', tip: '#d2faff', ticks: '#6ce7ff' },
-  upload: { accent: '#b196ff', start: '#6d5be1', tip: '#f3eaff', ticks: '#cebaff' },
+  dark: {
+    download: { accent: '#42d8fb', start: '#1185b7', tip: '#d2faff', ticks: '#6ce7ff' },
+    upload: { accent: '#b196ff', start: '#6d5be1', tip: '#f3eaff', ticks: '#cebaff' },
+  },
+  light: {
+    download: { accent: '#12a8cb', start: '#006d91', tip: '#005c77', ticks: '#00788f' },
+    upload: { accent: '#9370e8', start: '#6b48bb', tip: '#523299', ticks: '#6845be' },
+  },
 }
-type Palette = typeof PALETTES[keyof typeof PALETTES]
+type Palette = typeof PALETTES.dark.download
+
+const DIAL = {
+  dark: {
+    bevel: ['#314861', '#21334b', '#18263a'], edge: '#0b141f', track: '#18283c',
+    rim: '#3c526c', innerRim: '#0e1828', guide: '#223146',
+    major: '#8ba0bb', medium: '#526a86', minor: '#3b5069', labels: '#b9c9dc',
+  },
+  light: {
+    bevel: ['#c4d5e4', '#d9e5ef', '#aebfd2'], edge: '#a2b6ca', track: '#dce7f0',
+    rim: '#93aac1', innerRim: '#aebed1', guide: '#c1d0de',
+    major: '#5d768e', medium: '#7c91a7', minor: '#a6b7c7', labels: '#45607a',
+  },
+}
+type DialColors = typeof DIAL.dark
 
 function point(radius: number, position: number) {
   const angle = START + position * SWEEP
@@ -32,21 +52,21 @@ function arc(
   context.stroke()
 }
 
-function drawTrack(context: CanvasRenderingContext2D) {
+function drawTrack(context: CanvasRenderingContext2D, dial: DialColors) {
   const bevel = context.createLinearGradient(78, 35, 340, 295)
-  bevel.addColorStop(0, '#314861')
-  bevel.addColorStop(0.44, '#21334b')
-  bevel.addColorStop(1, '#18263a')
+  bevel.addColorStop(0, dial.bevel[0])
+  bevel.addColorStop(0.44, dial.bevel[1])
+  bevel.addColorStop(1, dial.bevel[2])
 
-  arc(context, TRACK_RADIUS, 21, '#0b141f')
+  arc(context, TRACK_RADIUS, 21, dial.edge)
   arc(context, TRACK_RADIUS, 18, bevel)
-  arc(context, TRACK_RADIUS, 12, '#18283c')
-  arc(context, TRACK_RADIUS + 8, 1, '#3c526c')
-  arc(context, TRACK_RADIUS - 9, 1, '#0e1828')
-  arc(context, TRACK_RADIUS - 39, 1, '#223146')
+  arc(context, TRACK_RADIUS, 12, dial.track)
+  arc(context, TRACK_RADIUS + 8, 1, dial.rim)
+  arc(context, TRACK_RADIUS - 9, 1, dial.innerRim)
+  arc(context, TRACK_RADIUS - 39, 1, dial.guide)
 }
 
-function drawScale(context: CanvasRenderingContext2D, ratio: number, span: number, palette: Palette) {
+function drawScale(context: CanvasRenderingContext2D, ratio: number, span: number, palette: Palette, dial: DialColors) {
   context.font = '16px "IBM Plex Mono", monospace'
   context.textAlign = 'center'
   context.textBaseline = 'middle'
@@ -57,7 +77,7 @@ function drawScale(context: CanvasRenderingContext2D, ratio: number, span: numbe
     const lit = ratio > 0 && part <= ratio
     context.strokeStyle = lit
       ? (major ? palette.tip : palette.ticks)
-      : (major ? '#8ba0bb' : medium ? '#526a86' : '#3b5069')
+      : (major ? dial.major : medium ? dial.medium : dial.minor)
     context.lineWidth = major ? 2 : medium ? 1.4 : 1
     const outer = TRACK_RADIUS - 19
     const inner = outer - (major ? 14 : medium ? 10 : 6)
@@ -67,7 +87,7 @@ function drawScale(context: CanvasRenderingContext2D, ratio: number, span: numbe
     context.stroke()
 
     if (major) {
-      context.fillStyle = lit ? palette.tip : '#b9c9dc'
+      context.fillStyle = lit ? palette.tip : dial.labels
       context.fillText(SCALE_LABEL.format(span * part), ...point(TRACK_RADIUS - 51, part))
     }
   }
@@ -110,12 +130,12 @@ function drawProgress(
 
 function draw(
   context: CanvasRenderingContext2D, ratio: number, span: number, palette: Palette,
-  hasReading: boolean, pulse: number,
+  hasReading: boolean, pulse: number, dial: DialColors,
 ) {
   context.clearRect(0, 0, WIDTH, HEIGHT)
   context.lineCap = 'round'
-  drawTrack(context)
-  drawScale(context, ratio, span, palette)
+  drawTrack(context, dial)
+  drawScale(context, ratio, span, palette, dial)
   if (hasReading) drawProgress(context, ratio, palette, pulse)
 }
 
@@ -126,12 +146,15 @@ type Props = {
   measuring: boolean
   animate: boolean
   completed: boolean
+  light: boolean
 }
 
-export function Gauge({ reading, range, direction, measuring, animate, completed }: Props) {
+export function Gauge({ reading, range, direction, measuring, animate, completed, light }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const previous = useRef(0)
-  const palette = PALETTES[direction]
+  const theme = light ? 'light' : 'dark'
+  const palette = PALETTES[theme][direction]
+  const dial = DIAL[theme]
   const displayValue = reading === null ? '—' : formatReading(reading)
   const numeralCount = displayValue.replace(/\D/g, '').length
   const displaySize = `${66 / Math.max(4, numeralCount)}cqi`
@@ -161,13 +184,13 @@ export function Gauge({ reading, range, direction, measuring, animate, completed
       const ratio = interpolate ? start + (target - start) * (1 - (1 - progress) ** 3) : target
       const pulse = measuring && interpolate ? Math.sin(progress * Math.PI) : 0
       previous.current = ratio
-      draw(context, ratio, range, palette, reading !== null, pulse)
+      draw(context, ratio, range, palette, reading !== null, pulse, dial)
       if (interpolate && progress < 1) token = requestAnimationFrame(frame)
     }
 
     frame(firstFrame)
     return () => cancelAnimationFrame(token)
-  }, [reading, range, palette, animate, measuring])
+  }, [reading, range, palette, dial, animate, measuring])
 
   return (
     <div className="gauge" style={{

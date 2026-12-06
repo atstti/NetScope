@@ -37,9 +37,40 @@ try {
   }
 
   await assertOneScreen()
+  const paint = () => page.locator('.gauge canvas, .signal-panel .plot-canvas canvas').evaluateAll(
+    canvases => canvases.map(canvas => canvas.toDataURL()),
+  )
+  const darkPaint = await paint()
+  assert.equal(darkPaint.length, 2)
+  async function assertTheme(theme) {
+    await page.waitForFunction(expected => document.documentElement.dataset.theme === expected &&
+      getComputedStyle(document.documentElement).colorScheme === expected, theme)
+  }
   await page.getByRole('button', { name: 'Display settings', exact: true }).click()
   const settings = page.getByRole('dialog', { name: 'Display settings' })
   await settings.getByRole('button', { name: 'TURN settings', exact: true }).waitFor()
+  const theme = settings.getByLabel('Theme', { exact: true })
+  assert.equal(await theme.inputValue(), 'dark')
+  await theme.selectOption('light')
+  await assertTheme('light')
+  await page.waitForFunction(previous => {
+    const gauges = document.querySelectorAll('.gauge canvas, .signal-panel .plot-canvas canvas')
+    return gauges.length === previous.length && [...gauges].every((canvas, index) => canvas.toDataURL() !== previous[index])
+  }, darkPaint)
+  await settings.getByRole('button', { name: 'Done', exact: true }).click()
+  await assertOneScreen()
+  await page.reload()
+  await assertTheme('light')
+  await page.getByRole('button', { name: 'Display settings', exact: true }).click()
+  assert.equal(await theme.inputValue(), 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await theme.selectOption('system')
+  await assertTheme('dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await assertTheme('light')
+  await theme.selectOption('dark')
+  await assertTheme('dark')
+  await page.emulateMedia({ colorScheme: null })
   await settings.getByRole('button', { name: 'Done', exact: true }).click()
   const quality = page.getByRole('region', { name: 'Network quality', exact: true })
   const gaming = quality.getByRole('button', { name: /^Online Gaming/ })
