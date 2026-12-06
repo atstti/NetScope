@@ -2,16 +2,16 @@
 
 **Professional Network Analyzer** by **ai_atsushi**
 
-Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.2.2 は円形メーター、実測グラフ、主要な測定値、9用途の回線品質評価を1画面にまとめています。Quick Test と Full Test に対応し、Cloudflare Realtime の TURN キーを設定するとパケット損失も測定できます。
+Cloudflare Edge への通信を計測する Electron デスクトップアプリです。円形メーター、実測グラフ、主要な測定値、9用途の回線品質評価を1画面にまとめています。Quick Test と Full Test に対応し、Cloudflare Realtime の TURN キーを設定するとパケット損失も測定できます。
 
 ## ダウンロード
 
-お使いの機種に合うファイルを1つ選んでください。
+v0.2.3 試用版では、右上の **Display settings → Theme** で Dark、Light、System を切り替えられます。お使いの機種に合うファイルを1つ選んでください。[v0.2.3 リリースページ](https://github.com/atstti/NetScope/releases/tag/desktop-preview-0.2.3-47669236756)
 
 | 機種 | ダウンロード |
 | --- | --- |
-| Mac Apple Silicon（Mシリーズ） | [v0.2.2 試用版 DMG](https://github.com/atstti/NetScope/releases/download/mac-preview-0.2.2-47665842179/NetScope-0.2.2-mac-arm64-preview.dmg) |
-| Windows 11 x64 | [v0.2.2 インストーラー](https://github.com/atstti/NetScope/releases/download/v0.2.2/NetScope-0.2.2-win-x64.exe) · [v0.2.2 ポータブル版](https://github.com/atstti/NetScope/releases/download/v0.2.2/NetScope-0.2.2-windows-x64-portable.exe) |
+| Mac Apple Silicon（Mシリーズ） | [v0.2.3 DMG](https://github.com/atstti/NetScope/releases/download/desktop-preview-0.2.3-47669236756/NetScope-0.2.3-mac-arm64-preview.dmg) |
+| Windows 11 x64 | [v0.2.3 インストーラー](https://github.com/atstti/NetScope/releases/download/desktop-preview-0.2.3-47669236756/NetScope-0.2.3-win-x64.exe) · [v0.2.3 ポータブル版](https://github.com/atstti/NetScope/releases/download/desktop-preview-0.2.3-47669236756/NetScope-0.2.3-windows-x64-portable.exe) |
 | Intel Mac | [Mac へのローカルインストール手順](docs/manual-ja.md#mac-へのローカルインストール) |
 
 Apple Silicon 版は Apple 公証前の試用版です。初回起動時に開発元を確認できない旨が表示された場合は、システム設定の「プライバシーとセキュリティ」で「このまま開く」が表示されるか確認してください。[Apple の案内](https://support.apple.com/ja-jp/102445)
