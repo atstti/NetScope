@@ -14,6 +14,8 @@ Cloudflare Edge への通信を計測する Electron デスクトップアプリ
 
 GitHub Releases の **Assets** から機種に合うファイルを1つ選べます。Apple Silicon（Mシリーズ）は `mac-arm64.dmg`、Intel Mac は `mac-x64.dmg` を選んでください。Windows 11 x64 にはインストーラーとポータブル版があります。[ダウンロードページ](https://github.com/atstti/NetScope/releases/latest)
 
+macOS で v0.2.2 の DMG からアプリを開けない場合は、Mac 上でソースからアプリを作ってインストールできます。[Mac へのローカルインストール](docs/manual-ja.md#mac-へのローカルインストール)
+
 ## 起動
 
 Node.js 24、npm、GUI を使えるデスクトップ環境が必要です。Cloudflare への HTTPS 通信は測定を承認した時点で始まります。

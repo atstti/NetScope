@@ -6,7 +6,25 @@
 - Windows 11 ではインストーラーの EXE を開いて案内に従います。ポータブル版は EXE を起動すると直接使えます。
 - ソースから実行する場合は [README の起動手順](../README.md#起動)を参照してください。
 
-macOS が「壊れているため開けません」と表示した場合は、配布ページの案内を確認してください。開発者は配布した DMG を macOS で検証できます。[GitHub Releases](https://github.com/atstti/NetScope/releases) [Apple の案内](https://support.apple.com/ja-jp/102445)
+macOS が「壊れているため開けません」と表示した場合は、下記のローカルインストールを使えます。[GitHub Releases](https://github.com/atstti/NetScope/releases) [Apple の案内](https://support.apple.com/ja-jp/102445)
+
+## Mac へのローカルインストール
+
+Mac の「ターミナル」に以下をまとめて貼り付け、Return を押します。インターネット接続が必要です。ソースとビルドに必要なツールを取得し、この Mac 上でアプリを作成してから起動します。
+
+```sh
+(
+  set -e
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  curl -fLsS https://codeload.github.com/atstti/NetScope/tar.gz/refs/heads/main -o "$work/netscope.tar.gz"
+  tar -xzf "$work/netscope.tar.gz" -C "$work" --strip-components=1
+  /bin/bash "$work/scripts/install-macos-local.sh"
+  open -n "$HOME/Applications/NetScope Local.app"
+)
+```
+
+次回からは Finder の「移動 → フォルダへ移動」で `~/Applications` を開き、`NetScope Local.app` を起動できます。インストール済みのローカル版を入れ直した場合は、前のファイルを同じフォルダ内のバックアップに移動します。
 
 ## 測定する
 

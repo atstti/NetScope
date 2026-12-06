@@ -1,0 +1,49 @@
+name: Test local macOS install
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/macos-local.yml'
+      - 'scripts/install-macos-local.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - name: Download the NetScope source archive and install it locally
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/netscope-source"
+          mkdir "$source_dir"
+          curl -fLsS --retry 3 "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" -o "$RUNNER_TEMP/netscope.tar.gz"
+          tar -xzf "$RUNNER_TEMP/netscope.tar.gz" -C "$source_dir" --strip-components=1
+          /bin/bash "$source_dir/scripts/install-macos-local.sh" "$RUNNER_TEMP/Applications"
+      - name: Check the installed app through Launch Services and run the Electron smoke test
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/netscope-source"
+          app="$RUNNER_TEMP/Applications/NetScope Local.app"
+          executable="$app/Contents/MacOS/NetScope"
+          [[ "$(lipo -archs "$executable")" == arm64 ]]
+          profile=$(mktemp -d)
+          open -n "$app" --args "--user-data-dir=$profile"
+          pid=''
+          trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi' EXIT
+          for attempt in {1..30}; do
+            pid=$(pgrep -f 'NetScope Local[.]app/Contents/MacOS/NetScope' | head -n 1 || true)
+            if [[ -n "$pid" && -d "$profile/Local Storage" ]]; then break; fi
+            sleep 1
+          done
+          [[ -n "$pid" && -d "$profile/Local Storage" ]]
+          kill "$pid"
+          pid=''
+          NETSCOPE_TEST_EXECUTABLE="$executable" npm run test:desktop
