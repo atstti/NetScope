@@ -1,0 +1,61 @@
+name: Audit published macOS installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        required: true
+        type: string
+      architecture:
+        description: macOS installer to audit
+        required: true
+        type: choice
+        options:
+          - arm64
+          - x64
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Check release signing configuration
+        env:
+          HAS_MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK != '' }}
+          HAS_MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD != '' }}
+          HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' }}
+          HAS_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          set -euo pipefail
+          for name in MAC_CSC_LINK MAC_CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            flag="HAS_$name"
+            if [[ "${!flag}" != true ]]; then
+              printf '::notice::Missing signing secret %s\n' "$name"
+            fi
+          done
+      - name: Verify the published installer against GitHub and Gatekeeper
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          ASSET_ARCH: ${{ inputs.architecture }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          case "$ASSET_ARCH" in
+            arm64) mach_arch=arm64 ;;
+            x64) mach_arch=x86_64 ;;
+            *) exit 2 ;;
+          esac
+          asset="NetScope-${RELEASE_TAG#v}-mac-$ASSET_ARCH.dmg"
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" |
+            jq -er --arg asset "$asset" '.assets[] | select(.name == $asset) | .digest')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          gh release download "$RELEASE_TAG" --pattern "$asset" --dir "$RUNNER_TEMP"
+          printf '%s  %s\n' "${digest#sha256:}" "$RUNNER_TEMP/$asset" | shasum -a 256 -c -
+          bash scripts/verify-mac-dmg.sh "$RUNNER_TEMP/$asset" "$mach_arch" audit
