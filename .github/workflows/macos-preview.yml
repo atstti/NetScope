@@ -1,0 +1,55 @@
+name: Prepare Apple Silicon preview draft
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-preview-${{ github.repository }}
+
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Build and test the Apple Silicon preview DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          npm exec -- electron-builder --mac dmg --arm64 --publish never \
+            --config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false
+          version=$(node -p 'require("./package.json").version')
+          bash scripts/verify-mac-dmg.sh "release/NetScope-$version-mac-arm64.dmg" arm64 development
+      - name: Attach the verified installer to a private release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          tag="mac-preview-$version-$GITHUB_RUN_ID"
+          asset="NetScope-$version-mac-arm64-preview.dmg"
+          mv "release/NetScope-$version-mac-arm64.dmg" "release/$asset"
+          digest=$(shasum -a 256 "release/$asset" | cut -d' ' -f 1)
+          notes=$(mktemp)
+          trap 'rm -f "$notes"' EXIT
+          cat > "$notes" <<'NOTES'
+          Apple Silicon Mac 向けの試用版です。DMG の整合性、アプリのアドホック署名、アプリの起動を macOS で検証しています。Apple の公証前のビルドです。
+
+          初回に開発元を確認できない旨の警告が出た場合、入手元とファイルを確認したうえで、システム設定の「プライバシーとセキュリティ」から「このまま開く」が表示されるか確認できます。[Apple の案内](https://support.apple.com/ja-jp/102445)
+          NOTES
+          printf '\nSHA-256: `%s`\n' "$digest" >> "$notes"
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease \
+            --title "NetScope $version Apple Silicon 試用版" --notes-file "$notes" \
+            "release/$asset#Apple Silicon 試用版 DMG"
