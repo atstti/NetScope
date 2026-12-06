@@ -4,17 +4,27 @@
 
 Cloudflare Edge への通信を計測する Electron デスクトップアプリです。v0.2.2 は円形メーター、実測グラフ、主要な測定値、9用途の回線品質評価を1画面にまとめています。Quick Test と Full Test に対応し、Cloudflare Realtime の TURN キーを設定するとパケット損失も測定できます。
 
+## ダウンロード
+
+お使いの機種に合うファイルを1つ選んでください。
+
+| 機種 | ダウンロード |
+| --- | --- |
+| Mac Apple Silicon（Mシリーズ） | [v0.2.2 試用版 DMG](https://github.com/atstti/NetScope/releases/download/mac-preview-0.2.2-47665842179/NetScope-0.2.2-mac-arm64-preview.dmg) |
+| Windows 11 x64 | [v0.2.2 インストーラー](https://github.com/atstti/NetScope/releases/download/v0.2.2/NetScope-0.2.2-win-x64.exe) · [v0.2.2 ポータブル版](https://github.com/atstti/NetScope/releases/download/v0.2.2/NetScope-0.2.2-windows-x64-portable.exe) |
+| Intel Mac | [Mac へのローカルインストール手順](docs/manual-ja.md#mac-へのローカルインストール) |
+
+Apple Silicon 版は Apple 公証前の試用版です。初回起動時に開発元を確認できない旨が表示された場合は、システム設定の「プライバシーとセキュリティ」で「このまま開く」が表示されるか確認してください。[Apple の案内](https://support.apple.com/ja-jp/102445)
+
+Intel Mac 向けの配布用 DMG は署名の修正待ちです。
+
+## ドキュメント
+
 - [日本語操作マニュアル](docs/manual-ja.md)
 - [測定仕様とデータの取り扱い](docs/measurement.md)
 - [用途別の評価ルールとしきい値](docs/measurement.md#用途別の品質評価)
 - [依存関係とライセンス](docs/dependencies.md)
 - [パケット損失を有効にする TURN 設定](docs/turn-ja.md)
-
-## ダウンロード
-
-GitHub Releases の **Assets** から機種に合うファイルを1つ選べます。Apple Silicon（Mシリーズ）は `mac-arm64.dmg`、Intel Mac は `mac-x64.dmg` を選んでください。Windows 11 x64 にはインストーラーとポータブル版があります。[ダウンロードページ](https://github.com/atstti/NetScope/releases/latest)
-
-macOS で v0.2.2 の DMG からアプリを開けない場合は、Mac 上でソースからアプリを作ってインストールできます。[Mac へのローカルインストール](docs/manual-ja.md#mac-へのローカルインストール)
 
 ## 起動
 
