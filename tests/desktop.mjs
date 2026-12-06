@@ -6,9 +6,11 @@ import { _electron as electron } from 'playwright'
 
 const live = process.argv.includes('--live')
 const storage = await mkdtemp(join(tmpdir(), 'netscope-e2e-'))
-const args = ['.', `--user-data-dir=${storage}`]
+const executablePath = process.env.NETSCOPE_TEST_EXECUTABLE
+const args = executablePath ? [] : ['.']
+args.push(`--user-data-dir=${storage}`)
 if (process.env.NETSCOPE_TEST_PROXY) args.push(`--proxy-server=${process.env.NETSCOPE_TEST_PROXY}`)
-const app = await electron.launch({ args, timeout: 30_000 })
+const app = await electron.launch({ executablePath, args, timeout: 30_000 })
 
 try {
   const page = await app.firstWindow()

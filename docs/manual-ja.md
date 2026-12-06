@@ -6,6 +6,8 @@
 - Windows 11 ではインストーラーの EXE を開いて案内に従います。ポータブル版は EXE を起動すると直接使えます。
 - ソースから実行する場合は [README の起動手順](../README.md#起動)を参照してください。
 
+macOS が「壊れているため開けません」と表示した場合は、配布ページの案内を確認してください。開発者は配布した DMG を macOS で検証できます。[GitHub Releases](https://github.com/atstti/NetScope/releases) [Apple の案内](https://support.apple.com/ja-jp/102445)
+
 ## 測定する
 
 1. 画面上部で `Quick Test` または `Full Test` を選びます。Quick は最大約 12 MB、Full は最大約 441 MB の測定ペイロードを使います。通信ヘッダーなどは別途発生します。

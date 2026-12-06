@@ -7,13 +7,15 @@ mode=${3:-distribution}
 case "$arch" in arm64|x86_64) ;; *) exit 2 ;; esac
 case "$mode" in distribution|development|audit) ;; *) exit 2 ;; esac
 
-mountpoint=$(mktemp -d)
+work=$(mktemp -d)
+mountpoint="$work/image"
+mkdir "$mountpoint"
 mounted=false
 cleanup() {
   if "$mounted"; then
     hdiutil detach "$mountpoint" -quiet || return
   fi
-  rmdir "$mountpoint"
+  rm -rf "$work"
 }
 trap cleanup EXIT
 
@@ -45,4 +47,9 @@ if [[ "$mode" == distribution ]]; then
   xcrun stapler validate "$dmg"
   spctl --assess --type open --context context:primary-signature --ignore-cache --verbose=4 "$dmg"
   spctl --assess --type execute --ignore-cache --verbose=4 "$app"
+fi
+
+if [[ "$(uname -m)" == "$arch" ]]; then
+  ditto "$app" "$work/NetScope.app"
+  NETSCOPE_TEST_EXECUTABLE="$work/NetScope.app/Contents/MacOS/$executable" npm run test:desktop
 fi

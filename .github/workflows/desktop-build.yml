@@ -18,27 +18,85 @@ jobs:
         include:
           - platform: macOS arm64 and x64
             runner: macos-15
-            task: dist:mac
             pattern: release/*.dmg
           - platform: Windows 11 x64
             runner: windows-2025
-            task: dist:win
             pattern: release/*.exe
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
           cache: npm
+      - name: Require Apple signing and notarization credentials for macOS releases
+        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        env:
+          HAS_MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK != '' }}
+          HAS_MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD != '' }}
+          HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' }}
+          HAS_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          set -euo pipefail
+          configured=true
+          for name in MAC_CSC_LINK MAC_CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            flag="HAS_$name"
+            if [[ "${!flag}" != true ]]; then
+              printf '::error::Missing signing secret %s. See docs/macos-release-ja.md.\n' "$name"
+              configured=false
+            fi
+          done
+          "$configured"
       - run: npm ci
       - run: npm test
       - run: npm run build
       - run: npm run test:desktop
-      - run: npm run ${{ matrix.task }}
+      - name: Package Windows installers
+        if: runner.os == 'Windows'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win
+      - name: Package macOS development DMGs
+        if: runner.os == 'macOS' && github.ref_type != 'tag'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:mac -- --config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false
+      - name: Sign macOS applications and DMGs with Developer ID
+        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+        run: npm run dist:mac -- --config.forceCodeSigning=true --config.dmg.sign=true --config.mac.notarize=false
+      - name: Submit the signed macOS DMGs and staple their Apple tickets
+        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          for arch in arm64 x64; do
+            dmg="release/NetScope-$version-mac-$arch.dmg"
+            xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait --timeout 20m --output-format json > "$work/$arch.json"
+            jq -r '"Notarization submission \(.id): \(.status)"' "$work/$arch.json"
+            jq -e '.status == "Accepted"' "$work/$arch.json" > /dev/null
+            xcrun stapler staple "$dmg"
+          done
+      - name: Verify the built macOS DMGs and test the packaged app
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          mode=development
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then mode=distribution; fi
+          bash scripts/verify-mac-dmg.sh "release/NetScope-$version-mac-arm64.dmg" arm64 "$mode"
+          bash scripts/verify-mac-dmg.sh "release/NetScope-$version-mac-x64.dmg" x86_64 "$mode"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: NetScope-${{ runner.os }}

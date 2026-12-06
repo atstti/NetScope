@@ -33,7 +33,7 @@ npm start
 | macOS 13 Ventura 以降、Apple Silicon / Intel | アーキテクチャ別 DMG | `npm run dist:mac` |
 | Windows 11 x64 | NSIS インストーラーとポータブル EXE | `npm run dist:win` |
 
-成果物は `release/` に生成されます。Apple の DMG 作成ツールが必要なため、DMG は macOS でビルドします。GitHub Actions の [Desktop build](.github/workflows/desktop-build.yml) は `main` への push、`v*` タグ、手動実行に対応します。`v*` タグではビルドとテストが成功すると、各インストーラーを個別ファイルとして GitHub Releases に公開します。配布用の署名・公証には管理者が用意する証明書や認証情報が必要です。macOS 13 は Electron の対応範囲ですが、Ventura 実機の検証結果は含まれていません。
+成果物は `release/` に生成されます。DMG は macOS でビルドします。GitHub Actions の Desktop build は `main` への push、`v*` タグ、手動実行に対応します。公開用のタグでは Developer ID で署名した DMG に Apple の公証チケットを添付し、配布ファイルの検証を通過してから各インストーラーを GitHub Releases に公開します。macOS 13 は Electron の対応範囲です。[macOS 版の配布手順](docs/macos-release-ja.md)
 
 ## テスト
 
